@@ -4,7 +4,9 @@ use redscript_compiler_api::ast::SourceMap;
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry, TypeId};
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::{CompileErrorReporter, TypeInterner, infer_from_sources};
-use redscript_io::{Class, ClassFlags, Definition, Function, ScriptBundle, Visibility};
+use redscript_io::{
+    Class, ClassFlags, Definition, Function, ScriptBundle, Type, TypeIndex, TypeKind, Visibility,
+};
 
 /// Reproduces the order-dependent duplicate class from issue reports: the
 /// subclass is declared before its base and the base refers back to it.
@@ -59,27 +61,57 @@ fn subclass_before_base_through_another_class_is_emitted_once() {
 }
 
 #[test]
-fn recursive_reference_field_emits_single_type_definitions() {
-    // `Holder` is emitted before `Node` and is the first thing to request
-    // `ref:Node`, so `Node`'s own self-reference is resolved while the outer
-    // reference type is still being emitted.
-    for (keyword, mangled) in [("ref", "ref:Node"), ("wref", "wref:Node")] {
+fn recursive_type_fields_emit_single_type_definitions() {
+    // `Holder` is emitted before `Node` and is the first thing to request the
+    // outer type, so `Node`'s own self-reference is resolved while that outer
+    // type is still being emitted.
+    for (field, mangled, kind, element) in [
+        ("ref<Node>", "ref:Node", "ref", "Node"),
+        ("wref<Node>", "wref:Node", "weak_ref", "Node"),
+        ("array<Node>", "array:ref:Node", "array", "ref:Node"),
+        (
+            "script_ref<Node>",
+            "script_ref:ref:Node",
+            "script_ref",
+            "ref:Node",
+        ),
+        ("[Node; 2]", "ref:Node[2]", "static_array", "ref:Node"),
+    ] {
         let source = format!(
             "public class Holder extends IScriptable {{
-               public let node: {keyword}<Node>;
+               public let node: {field};
              }}
              public class Node extends IScriptable {{
-               public let next: {keyword}<Node>;
+               public let next: {field};
              }}"
         );
         let bundle = compile(&[("recursive.reds", source.as_str())]);
         for name in ["Node", mangled] {
-            let count = bundle
-                .definitions()
-                .filter(|def| matches!(def, Definition::Type(typ) if &*bundle[typ.name()] == name))
-                .count();
-            assert_eq!(count, 1, "expected exactly one type {name}");
+            assert_eq!(
+                count_types(&bundle, name),
+                1,
+                "expected exactly one type {name}"
+            );
         }
+
+        // The reserved definition must be filled in before the outer type is
+        // returned: a placeholder left pointing at the undefined index would
+        // serialize as a dangling element type.
+        let typ = single_type(&bundle, mangled);
+        assert_eq!(kind_name(typ.kind()), kind, "{mangled}");
+        let inner = match typ.kind() {
+            TypeKind::Ref(inner)
+            | TypeKind::WeakRef(inner)
+            | TypeKind::Array(inner)
+            | TypeKind::ScriptRef(inner) => inner,
+            TypeKind::StaticArray { element_type, size } => {
+                assert_eq!(size, 2, "{mangled}");
+                element_type
+            }
+            other => panic!("unexpected kind {other:?} for {mangled}"),
+        };
+        assert_ne!(inner, TypeIndex::UNDEFINED, "{mangled} element type");
+        assert_eq!(&*bundle[bundle[inner].name()], element, "{mangled}");
     }
 }
 
@@ -185,6 +217,38 @@ fn source_map(files: &[(&str, &str)]) -> SourceMap {
         sources.push_back(*name, *source);
     }
     sources
+}
+
+/// Asserts exactly one type definition is named `name` and returns it.
+fn single_type<'a>(bundle: &'a ScriptBundle<'a>, name: &str) -> &'a Type {
+    let types = bundle
+        .definitions()
+        .filter_map(|def| match def {
+            Definition::Type(typ) if &*bundle[typ.name()] == name => Some(typ),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(types.len(), 1, "expected exactly one type {name}");
+    types[0]
+}
+
+fn count_types(bundle: &ScriptBundle<'_>, name: &str) -> usize {
+    bundle
+        .definitions()
+        .filter(|def| matches!(def, Definition::Type(typ) if &*bundle[typ.name()] == name))
+        .count()
+}
+
+fn kind_name(kind: TypeKind) -> &'static str {
+    match kind {
+        TypeKind::Primitive => "primitive",
+        TypeKind::Class => "class",
+        TypeKind::Ref(_) => "ref",
+        TypeKind::WeakRef(_) => "weak_ref",
+        TypeKind::Array(_) => "array",
+        TypeKind::StaticArray { .. } => "static_array",
+        TypeKind::ScriptRef(_) => "script_ref",
+    }
 }
 
 /// Asserts exactly one class definition is named `name` and returns it.
