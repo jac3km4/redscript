@@ -5,7 +5,6 @@ use std::{fmt, mem};
 
 use aggregate::extract_static_forwarder;
 use constants::{annotation, ident};
-use hashbrown::HashMap;
 use redscript_community_ast::{self as ast, BinOp, Span, Spanned, UnOp};
 
 use super::TypeInference;
@@ -32,7 +31,10 @@ mod validation;
 
 #[derive(Debug)]
 pub struct NameResolution<'scope, 'ctx> {
-    modules: HashMap<Option<ast::Path<'ctx>>, Vec<ResolutionStageModule<'ctx>>>,
+    /// Modules grouped by their path. An `IndexMap` keeps resolution order
+    /// deterministic and following source order; `HashMap` iteration order
+    /// would make emission order vary between runs.
+    modules: IndexMap<Option<ast::Path<'ctx>>, Vec<ResolutionStageModule<'ctx>>>,
 
     symbols: Symbols<'ctx>,
     module_map: ModuleMap<'ctx>,
@@ -49,7 +51,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         interner: &'ctx TypeInterner,
     ) -> Self {
         let mut this = Self {
-            modules: HashMap::new(),
+            modules: IndexMap::default(),
 
             symbols,
             module_map: ModuleMap::default(),

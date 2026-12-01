@@ -1,5 +1,7 @@
+use std::borrow::Cow;
+
 use redscript_compiler_api::ast::SourceMap;
-use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
+use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry, TypeId};
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::{CompileErrorReporter, TypeInterner, infer_from_sources};
 use redscript_io::{Class, ClassFlags, Definition, Function, ScriptBundle, Visibility};
@@ -81,12 +83,80 @@ fn recursive_reference_field_emits_single_type_definitions() {
     }
 }
 
-fn compile(files: &[(&str, &str)]) -> ScriptBundle<'static> {
-    let sources = SourceMap::new();
-    sources.populate_boot_lib();
-    for (name, source) in files {
-        sources.push_back(*name, *source);
+const MODULE_BASE: &str = "module M
+import M.Remote.*
+
+public class Base extends IScriptable {
+  public func Hello() -> Int32 { return 0; }
+  public func Get() -> ref<Child> { return null; }
+}";
+
+const MODULE_CHILD: &str = "module M.Remote
+import M.*
+
+public class Child extends Base {
+  public func Hello() -> Int32 { return 1; }
+}";
+
+#[test]
+fn cross_module_subclass_is_emitted_once() {
+    for files in [
+        [("base.reds", MODULE_BASE), ("child.reds", MODULE_CHILD)],
+        [("child.reds", MODULE_CHILD), ("base.reds", MODULE_BASE)],
+    ] {
+        let bundle = compile(&files);
+        let child = single_class(&bundle, "M.Remote.Child");
+        assert!(!method(&bundle, child, "Hello").body().is_empty());
     }
+}
+
+#[test]
+fn cross_module_resolution_order_follows_source_order() {
+    for (files, expected) in [
+        (
+            [("base.reds", MODULE_BASE), ("child.reds", MODULE_CHILD)],
+            ["M.Base", "M.Remote.Child"],
+        ),
+        (
+            [("child.reds", MODULE_CHILD), ("base.reds", MODULE_BASE)],
+            ["M.Remote.Child", "M.Base"],
+        ),
+    ] {
+        let expected = expected.map(str::to_owned).to_vec();
+        for _ in 0..20 {
+            assert_eq!(
+                resolved_class_names(&files),
+                expected,
+                "resolution order must not depend on hash map iteration order"
+            );
+        }
+    }
+}
+
+fn resolved_class_names(files: &[(&str, &str)]) -> Vec<String> {
+    let sources = source_map(files);
+    let interner = TypeInterner::default();
+    let mut bundle = ScriptBundle::default();
+    let name = bundle.cnames_mut().add("IScriptable");
+    bundle.define(Class::new(name, Visibility::Public, ClassFlags::default()));
+
+    let (symbols, _) = CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
+        .unwrap()
+        .into_inner();
+    let mut reporter = CompileErrorReporter::default();
+    let (unit, _) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
+    assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
+
+    unit.classes
+        .keys()
+        .map(TypeId::as_str)
+        .filter(|name| name.starts_with("M."))
+        .map(Cow::into_owned)
+        .collect()
+}
+
+fn compile(files: &[(&str, &str)]) -> ScriptBundle<'static> {
+    let sources = source_map(files);
 
     let interner = TypeInterner::default();
     let mut bundle = ScriptBundle::default();
@@ -106,6 +176,15 @@ fn compile(files: &[(&str, &str)]) -> ScriptBundle<'static> {
         .monomorphize(&unit, &symbols, &mut bundle)
         .unwrap();
     bundle.into_owned()
+}
+
+fn source_map(files: &[(&str, &str)]) -> SourceMap {
+    let sources = SourceMap::new();
+    sources.populate_boot_lib();
+    for (name, source) in files {
+        sources.push_back(*name, *source);
+    }
+    sources
 }
 
 /// Asserts exactly one class definition is named `name` and returns it.
