@@ -23,6 +23,7 @@ pub fn setup(root_dir: &Path) {
             Naming::Timestamps,
             Cleanup::KeepLogFiles(4),
         )
+        .use_utc()
         .format(|out, time, msg| {
             let now = time.now_utc_owned();
             let time = now.strftime("%Y-%m-%dT%H:%M:%SZ");
@@ -40,6 +41,7 @@ pub fn setup(root_dir: &Path) {
             );
             match Logger::with(LogSpecBuilder::new().default(LevelFilter::Info).build())
                 .log_to_stderr()
+                .use_utc()
                 .start()
             {
                 Ok(_) | Err(FlexiLoggerError::Log(_)) => {}
