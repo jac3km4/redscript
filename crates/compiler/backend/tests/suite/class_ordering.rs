@@ -56,6 +56,31 @@ fn subclass_before_base_through_another_class_is_emitted_once() {
     single_class(&bundle, "Child");
 }
 
+#[test]
+fn recursive_reference_field_emits_single_type_definitions() {
+    // `Holder` is emitted before `Node` and is the first thing to request
+    // `ref:Node`, so `Node`'s own self-reference is resolved while the outer
+    // reference type is still being emitted.
+    for (keyword, mangled) in [("ref", "ref:Node"), ("wref", "wref:Node")] {
+        let source = format!(
+            "public class Holder extends IScriptable {{
+               public let node: {keyword}<Node>;
+             }}
+             public class Node extends IScriptable {{
+               public let next: {keyword}<Node>;
+             }}"
+        );
+        let bundle = compile(&[("recursive.reds", source.as_str())]);
+        for name in ["Node", mangled] {
+            let count = bundle
+                .definitions()
+                .filter(|def| matches!(def, Definition::Type(typ) if &*bundle[typ.name()] == name))
+                .count();
+            assert_eq!(count, 1, "expected exactly one type {name}");
+        }
+    }
+}
+
 fn compile(files: &[(&str, &str)]) -> ScriptBundle<'static> {
     let sources = SourceMap::new();
     sources.populate_boot_lib();

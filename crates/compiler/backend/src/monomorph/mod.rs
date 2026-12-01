@@ -418,17 +418,20 @@ impl<'ctx> Monomorphizer<'ctx> {
 
         let type_idx = match schema {
             TypeSchema::Primitive => match (typ.id(), typ.args()) {
-                (id, [arg]) if id == predef::REF => {
-                    self.class(arg, symbols, bundle);
-
+                (id, [arg]) if id == predef::REF || id == predef::WREF => {
+                    // Register the reference before emitting the referenced
+                    // class: its own fields and signatures can request this same
+                    // type while it is being defined.
                     let class = define_class(arg, bundle);
-                    define_type(typ, PoolTypeKind::Ref(class), symbols, bundle)
-                }
-                (id, [arg]) if id == predef::WREF => {
+                    let kind = if id == predef::REF {
+                        PoolTypeKind::Ref(class)
+                    } else {
+                        PoolTypeKind::WeakRef(class)
+                    };
+                    let type_idx = define_type(typ, kind, symbols, bundle);
+                    self.types.insert(typ.clone(), type_idx);
                     self.class(arg, symbols, bundle);
-
-                    let class = define_class(arg, bundle);
-                    define_type(typ, PoolTypeKind::WeakRef(class), symbols, bundle)
+                    return type_idx;
                 }
                 (id, [arg]) if id == predef::SCRIPT_REF => {
                     let arg = self.type_(arg, symbols, bundle);
