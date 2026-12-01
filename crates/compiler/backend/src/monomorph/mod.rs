@@ -367,7 +367,14 @@ impl<'ctx> Monomorphizer<'ctx> {
         };
 
         types.into_iter().rev().fold(root, |base, typ| {
-            self.add_class_to_pool(typ.into_owned(), Some(base), symbols, bundle)
+            // Adding a class can re-enter `class` for the types referenced by
+            // its fields and signatures, so an ancestor collected above may
+            // already have been emitted by the time it is reached here.
+            if let Some(class) = self.classes.get(typ.as_ref()) {
+                class.index()
+            } else {
+                self.add_class_to_pool(typ.into_owned(), Some(base), symbols, bundle)
+            }
         })
     }
 

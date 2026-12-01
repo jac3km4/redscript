@@ -1,0 +1,106 @@
+use redscript_compiler_api::ast::SourceMap;
+use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
+use redscript_compiler_backend::CompilationInputs;
+use redscript_compiler_frontend::{CompileErrorReporter, TypeInterner, infer_from_sources};
+use redscript_io::{Class, ClassFlags, Definition, Function, ScriptBundle, Visibility};
+
+/// Reproduces the order-dependent duplicate class from issue reports: the
+/// subclass is declared before its base and the base refers back to it.
+#[test]
+fn subclass_before_base_with_ref_return_is_emitted_once() {
+    let bundle = compile(&[(
+        "repro.reds",
+        "public class Child extends Base {
+           public func Hello() -> Int32 { return 1; }
+         }
+         public class Base extends IScriptable {
+           public func Hello() -> Int32 { return 0; }
+           public func Get() -> ref<Child> { return null; }
+         }",
+    )]);
+
+    let child = single_class(&bundle, "Child");
+    let hello = method(&bundle, child, "Hello");
+    assert!(
+        !hello.body().is_empty(),
+        "the emitted Child.Hello must keep its body"
+    );
+}
+
+#[test]
+fn subclass_before_base_with_ref_field_is_emitted_once() {
+    let bundle = compile(&[(
+        "field.reds",
+        "public class Child extends Base {}
+         public class Base extends IScriptable {
+           public let m_child: ref<Child>;
+         }",
+    )]);
+
+    single_class(&bundle, "Child");
+}
+
+#[test]
+fn subclass_before_base_through_another_class_is_emitted_once() {
+    let bundle = compile(&[(
+        "chain.reds",
+        "public class Child extends Base {}
+         public class System extends IScriptable {
+           public let m_child: ref<Child>;
+         }
+         public class Base extends IScriptable {
+           public func GetSystem() -> ref<System> { return null; }
+         }",
+    )]);
+
+    single_class(&bundle, "Child");
+}
+
+fn compile(files: &[(&str, &str)]) -> ScriptBundle<'static> {
+    let sources = SourceMap::new();
+    sources.populate_boot_lib();
+    for (name, source) in files {
+        sources.push_back(*name, *source);
+    }
+
+    let interner = TypeInterner::default();
+    let mut bundle = ScriptBundle::default();
+    let name = bundle.cnames_mut().add("IScriptable");
+    bundle.define(Class::new(name, Visibility::Public, ClassFlags::default()));
+
+    let (symbols, mappings) =
+        CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
+            .unwrap()
+            .into_inner();
+    let mut reporter = CompileErrorReporter::default();
+    let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
+    assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
+
+    mappings
+        .into_monomorphizer(&sources)
+        .monomorphize(&unit, &symbols, &mut bundle)
+        .unwrap();
+    bundle.into_owned()
+}
+
+/// Asserts exactly one class definition is named `name` and returns it.
+fn single_class<'a>(bundle: &'a ScriptBundle<'a>, name: &str) -> &'a Class {
+    let classes = bundle
+        .definitions()
+        .filter_map(|def| match def {
+            Definition::Class(class) if &*bundle[class.name()] == name => Some(class),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(classes.len(), 1, "expected exactly one class {name}");
+    classes[0]
+}
+
+fn method<'a>(bundle: &'a ScriptBundle<'a>, class: &Class, name: &str) -> &'a Function<'a> {
+    class
+        .methods()
+        .iter()
+        .map(|&index| &bundle[index])
+        .find(|func| bundle[func.name()].starts_with(name))
+        .unwrap_or_else(|| panic!("missing method {name}"))
+}

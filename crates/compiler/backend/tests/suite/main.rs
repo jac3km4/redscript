@@ -1,3 +1,4 @@
+mod class_ordering;
 mod engine_primitives;
 mod game_analysis;
 mod invalid_signatures;
