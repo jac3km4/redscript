@@ -41,6 +41,10 @@ pub struct Monomorphizer<'ctx> {
     methods: IncrementalMap<Signature<'ctx, MethodWithReceiver<'ctx>>, PoolFunctionIndex>,
     functions: IncrementalMap<Signature<'ctx, FreeFunctionIndex>, PoolFunctionIndex>,
     types: IndexMap<MonoType<'ctx>, PoolTypeIndex>,
+    /// `Class`-kinded type definitions. `types` cannot hold them for ordinary
+    /// classes: `ref<T>` loads as plain `T`, so a class handle would be
+    /// overwritten by the reference type that referenced it.
+    class_types: IndexMap<MonoType<'ctx>, PoolTypeIndex>,
 }
 
 impl<'ctx> Monomorphizer<'ctx> {
@@ -50,6 +54,7 @@ impl<'ctx> Monomorphizer<'ctx> {
         enums: IndexMap<TypeId<'ctx>, PoolEnumIndex>,
         functions: IndexMap<Signature<'ctx, FreeFunctionIndex>, PoolFunctionIndex>,
         types: IndexMap<MonoType<'ctx>, PoolTypeIndex>,
+        class_types: IndexMap<MonoType<'ctx>, PoolTypeIndex>,
     ) -> Self {
         Self {
             sources,
@@ -60,6 +65,7 @@ impl<'ctx> Monomorphizer<'ctx> {
             methods: IncrementalMap::default(),
             functions: IncrementalMap::from_predefined(functions),
             types,
+            class_types,
         }
     }
 
@@ -378,20 +384,29 @@ impl<'ctx> Monomorphizer<'ctx> {
         })
     }
 
+    /// Adds (or reuses) the `Class`-kinded definition of a type. Ordinary class
+    /// handles are only ever emitted through this map, so `ref<T>`, `wref<T>`
+    /// and value uses of `T` all share one definition.
+    fn class_type(
+        &mut self,
+        typ: &MonoType<'ctx>,
+        bundle: &mut ScriptBundle<'ctx>,
+    ) -> PoolTypeIndex {
+        if let Some(&type_idx) = self.class_types.get(typ) {
+            return type_idx;
+        }
+        let name = bundle.cnames_mut().add(typ.to_string());
+        let type_idx = bundle.define(PoolType::new(name, PoolTypeKind::Class));
+        self.class_types.insert(typ.clone(), type_idx);
+        type_idx
+    }
+
     pub fn type_(
         &mut self,
         typ: &MonoType<'ctx>,
         symbols: &Symbols<'ctx>,
         bundle: &mut ScriptBundle<'ctx>,
     ) -> PoolTypeIndex {
-        fn define_class<'ctx>(
-            arg: &MonoType<'ctx>,
-            bundle: &mut ScriptBundle<'ctx>,
-        ) -> PoolTypeIndex {
-            let inner_name = bundle.cnames_mut().add(arg.to_string());
-            bundle.define(PoolType::new(inner_name, PoolTypeKind::Class))
-        }
-
         fn define_type<'ctx>(
             typ: &MonoType<'ctx>,
             pool_type: PoolTypeKind,
@@ -422,7 +437,7 @@ impl<'ctx> Monomorphizer<'ctx> {
                     // Register the reference before emitting the referenced
                     // class: its own fields and signatures can request this same
                     // type while it is being defined.
-                    let class = define_class(arg, bundle);
+                    let class = self.class_type(arg, bundle);
                     let kind = if id == predef::REF {
                         PoolTypeKind::Ref(class)
                     } else {
@@ -476,10 +491,10 @@ impl<'ctx> Monomorphizer<'ctx> {
                             PoolType::new(name, PoolTypeKind::StaticArray { element_type, size });
                         return type_idx;
                     }
-                    define_class(typ, bundle)
+                    self.class_type(typ, bundle)
                 }
             },
-            _ => define_class(typ, bundle),
+            _ => self.class_type(typ, bundle),
         };
         // The recursive arms register the type before resolving the argument and
         // return early, so everything reaching this point still needs inserting.

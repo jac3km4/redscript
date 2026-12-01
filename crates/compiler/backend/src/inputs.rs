@@ -60,7 +60,15 @@ impl<'ctx> CompilationInputs<'ctx> {
         for def in bundle.indexed_definitions() {
             match def {
                 IndexedDefinition::Type(index, typ) => {
-                    if typ.kind() == PoolTypeKind::Primitive {
+                    let kind = typ.kind();
+                    // `ref<T>` to an ordinary class loads as plain `T`.
+                    let is_class_reference = match kind {
+                        PoolTypeKind::Ref(inner) => bundle
+                            .get_item(inner)
+                            .is_some_and(|typ| typ.kind() == PoolTypeKind::Class),
+                        _ => false,
+                    };
+                    if kind == PoolTypeKind::Primitive {
                         let name = bundle.get_item(typ.name()).ok_or_else(|| {
                             Error::MissingPoolItem("type name", typ.name().into())
                         })?;
@@ -72,7 +80,25 @@ impl<'ctx> CompilationInputs<'ctx> {
                         load_type::<MonoType<'_>>(typ, bundle, interner, type_flags)?;
 
                     if LOAD_MAPPING && !unsupported {
-                        inputs.mapping.types.insert(typ, index);
+                        // `types` maps every type mention to its definition, but
+                        // a class `T` and `ref<T>` both load as plain `T`, so it
+                        // can only hold one of them. The reference wins, since
+                        // that is what a `T` mention resolves to, and the
+                        // `Class`-kinded definition is kept in a map of its own.
+                        match kind {
+                            PoolTypeKind::Class => {
+                                inputs.mapping.class_types.insert(typ.clone(), index);
+                                inputs.mapping.types.entry(typ).or_insert(index);
+                            }
+                            PoolTypeKind::Ref(_) if is_class_reference => {
+                                let reference = MonoType::new(predef::REF, [typ.clone()]);
+                                inputs.mapping.types.insert(reference, index);
+                                inputs.mapping.types.insert(typ, index);
+                            }
+                            _ => {
+                                inputs.mapping.types.insert(typ, index);
+                            }
+                        }
                     }
                 }
                 IndexedDefinition::Class(index, cls) => {
@@ -300,6 +326,10 @@ pub struct PoolMappings<'ctx> {
     functions: IndexMap<Signature<'ctx, FreeFunctionIndex>, PoolFunctionIndex>,
     enums: IndexMap<TypeId<'ctx>, PoolEnumIndex>,
     types: IndexMap<MonoType<'ctx>, PoolTypeIndex>,
+    /// `Class`-kinded type definitions. `types` holds the reference to an
+    /// ordinary class, since `ref<T>` loads as plain `T`, so these need a map of
+    /// their own.
+    class_types: IndexMap<MonoType<'ctx>, PoolTypeIndex>,
 }
 
 impl<'ctx> PoolMappings<'ctx> {
@@ -310,6 +340,7 @@ impl<'ctx> PoolMappings<'ctx> {
             self.enums,
             self.functions,
             self.types,
+            self.class_types,
         )
     }
 }

@@ -5,7 +5,8 @@ use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry, TypeId};
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::{CompileErrorReporter, TypeInterner, infer_from_sources};
 use redscript_io::{
-    Class, ClassFlags, Definition, Function, ScriptBundle, Type, TypeIndex, TypeKind, Visibility,
+    Class, ClassFlags, Definition, Function, IndexedDefinition, ScriptBundle, Type, TypeIndex,
+    TypeKind, Visibility,
 };
 
 /// Reproduces the order-dependent duplicate class from issue reports: the
@@ -115,6 +116,132 @@ fn recursive_type_fields_emit_single_type_definitions() {
     }
 }
 
+#[test]
+fn ref_and_weak_ref_share_one_class_type_definition() {
+    // Both `ref<T>` and `wref<T>` need a `Class`-kinded definition of `T`
+    // alongside their own reference type.
+    for (strong, weak) in [("ref<Node>", "wref<Node>"), ("wref<Node>", "ref<Node>")] {
+        let source = format!(
+            "public class Node extends IScriptable {{
+               public let strong: {strong};
+               public let weak: {weak};
+             }}"
+        );
+        let bundle = compile(&[("refs.reds", source.as_str())]);
+
+        for name in ["Node", "ref:Node", "wref:Node"] {
+            assert_eq!(
+                count_types(&bundle, name),
+                1,
+                "expected exactly one type {name}"
+            );
+        }
+
+        let strong = single_type(&bundle, "ref:Node");
+        let weak = single_type(&bundle, "wref:Node");
+        let (TypeKind::Ref(strong_class), TypeKind::WeakRef(weak_class)) =
+            (strong.kind(), weak.kind())
+        else {
+            panic!("expected ref and weak_ref kinds");
+        };
+        assert_eq!(
+            strong_class, weak_class,
+            "ref:Node and wref:Node must share the class type"
+        );
+        assert_eq!(kind_name(bundle[strong_class].kind()), "class");
+        assert_eq!(&*bundle[bundle[strong_class].name()], "Node");
+    }
+}
+
+#[test]
+fn existing_class_types_are_reused_by_references() {
+    // A bundle that already defines `NativeThing` must not gain another
+    // definition of it when scripts reference the class, whichever definitions
+    // it holds and in whichever order they were emitted.
+    for definitions in [
+        NativeDefinitions::ClassOnly,
+        NativeDefinitions::ClassThenReferences,
+        NativeDefinitions::ReferencesThenClass,
+    ] {
+        let mut seeded_class = TypeIndex::UNDEFINED;
+        let bundle = compile_with(
+            &[(
+                "use.reds",
+                "public class Holder extends IScriptable {
+                   public let strong: ref<NativeThing>;
+                   public let weak: wref<NativeThing>;
+                   public func Echo(t: NativeThing) -> NativeThing { return t; }
+                 }",
+            )],
+            |bundle| seeded_class = define_native_class(bundle, definitions),
+        );
+
+        let (classes, refs, weak_refs) = class_definitions(&bundle, "NativeThing");
+        assert_eq!(classes, [seeded_class], "{definitions:?}: classes");
+        assert_eq!(refs, [seeded_class], "{definitions:?}: refs");
+        assert_eq!(weak_refs, [seeded_class], "{definitions:?}: weak_refs");
+    }
+}
+
+/// Collects the `Class` type indices for `name`, alongside the target indices
+/// of every `ref` and `wref` definition referencing it.
+fn class_definitions(
+    bundle: &ScriptBundle<'_>,
+    name: &str,
+) -> (Vec<TypeIndex>, Vec<TypeIndex>, Vec<TypeIndex>) {
+    let mut classes = Vec::new();
+    let mut refs = Vec::new();
+    let mut weak_refs = Vec::new();
+    for def in bundle.indexed_definitions() {
+        let IndexedDefinition::Type(index, typ) = def else {
+            continue;
+        };
+        match typ.kind() {
+            TypeKind::Class if &*bundle[typ.name()] == name => classes.push(index),
+            TypeKind::Ref(inner) if &*bundle[bundle[inner].name()] == name => refs.push(inner),
+            TypeKind::WeakRef(inner) if &*bundle[bundle[inner].name()] == name => {
+                weak_refs.push(inner);
+            }
+            _ => {}
+        }
+    }
+    (classes, refs, weak_refs)
+}
+
+/// The definitions a loaded bundle may already hold for a native class.
+#[derive(Debug, Clone, Copy)]
+enum NativeDefinitions {
+    ClassOnly,
+    ClassThenReferences,
+    ReferencesThenClass,
+}
+
+/// Defines `NativeThing` as a class plus the given type definitions, returning
+/// its `Class`-kinded `TypeIndex`.
+fn define_native_class(bundle: &mut ScriptBundle<'_>, definitions: NativeDefinitions) -> TypeIndex {
+    let name = bundle.cnames_mut().add("NativeThing");
+    bundle.define(Class::new(name, Visibility::Public, ClassFlags::default()));
+    match definitions {
+        NativeDefinitions::ClassOnly => bundle.define(Type::new(name, TypeKind::Class)),
+        NativeDefinitions::ClassThenReferences => {
+            let class = bundle.define(Type::new(name, TypeKind::Class));
+            bundle.define(Type::new(name, TypeKind::Ref(class)));
+            bundle.define(Type::new(name, TypeKind::WeakRef(class)));
+            class
+        }
+        NativeDefinitions::ReferencesThenClass => {
+            // Reserved first so the references can point at the class type
+            // emitted after them.
+            let strong = bundle.define(Type::new(name, TypeKind::Ref(TypeIndex::UNDEFINED)));
+            let weak = bundle.define(Type::new(name, TypeKind::WeakRef(TypeIndex::UNDEFINED)));
+            let class = bundle.define(Type::new(name, TypeKind::Class));
+            bundle[strong] = Type::new(name, TypeKind::Ref(class));
+            bundle[weak] = Type::new(name, TypeKind::WeakRef(class));
+            class
+        }
+    }
+}
+
 const MODULE_BASE: &str = "module M
 import M.Remote.*
 
@@ -188,12 +315,21 @@ fn resolved_class_names(files: &[(&str, &str)]) -> Vec<String> {
 }
 
 fn compile(files: &[(&str, &str)]) -> ScriptBundle<'static> {
+    compile_with(files, |_| {})
+}
+
+/// Compiles `files` against a bundle seeded with native definitions.
+fn compile_with(
+    files: &[(&str, &str)],
+    seed: impl FnOnce(&mut ScriptBundle<'_>),
+) -> ScriptBundle<'static> {
     let sources = source_map(files);
 
     let interner = TypeInterner::default();
     let mut bundle = ScriptBundle::default();
     let name = bundle.cnames_mut().add("IScriptable");
     bundle.define(Class::new(name, Visibility::Public, ClassFlags::default()));
+    seed(&mut bundle);
 
     let (symbols, mappings) =
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
