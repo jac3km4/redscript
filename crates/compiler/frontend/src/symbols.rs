@@ -153,7 +153,7 @@ impl<'ctx> Symbols<'ctx> {
         // Check the base chain before mutating `IScriptable`: once it reaches
         // `ISerializable`, re-setting the base would needlessly copy-on-write
         // the aggregate on every snapshot that reuses a base `Symbols`.
-        let mut visited = HashSet::<TypeId<'ctx>>::default();
+        let mut visited = HashSet::<TypeId<'ctx>, BuildIdentityHasher<usize>>::default();
         for (id, _) in self.base_iter_with_self(predef::ISCRIPTABLE) {
             if !visited.insert(id) || id == predef::ISERIALIZABLE {
                 return;

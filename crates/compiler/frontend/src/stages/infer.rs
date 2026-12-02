@@ -907,12 +907,13 @@ pub struct LoweredCompilationUnit<'ctx> {
     pub method_replacements: IndexMap<MethodId<'ctx>, LoweredFunction<'ctx>>,
     pub method_wrappers: IndexMap<MethodId<'ctx>, Vec<LoweredFunction<'ctx>>>,
 
-    pub scopes: IndexMap<FileId, IndexMap<&'ctx str, TypeRef<'static, 'ctx>>>,
+    pub scopes: IndexMap<FileId, IndexMap<&'ctx str, TypeRef<'static, 'ctx>>, BuildIdentityHasher<i32>>,
 
     /// Per-file declaration provenance captured during name resolution and
     /// lowering. Keeps every binding, including duplicate replacements and
     /// multiple wrappers that the lowering tables collapse by [`MethodId`].
-    pub declarations: IndexMap<FileId, Vec<(DeclarationPath, ResolvedDeclaration<'ctx>)>>,
+    pub declarations:
+        IndexMap<FileId, Vec<(DeclarationPath, ResolvedDeclaration<'ctx>)>, BuildIdentityHasher<i32>>,
 }
 
 impl<'ctx> LoweredCompilationUnit<'ctx> {
