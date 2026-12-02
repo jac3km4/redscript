@@ -1,8 +1,7 @@
 //! Conservative source-signature grouping before shared declaration collection.
 //! Types are span-free AST spellings; generic/alias equivalence is not inferred here.
-use std::collections::BTreeMap;
-
 use hashbrown::HashSet;
+use indexmap::IndexMap;
 use redscript_community_ast::{self as ast, Span};
 use redscript_compiler_frontend::Evaluator;
 
@@ -20,7 +19,7 @@ pub fn select<'src>(
     );
     let mut selection = Selection {
         evaluator,
-        versions: BTreeMap::new(),
+        versions: IndexMap::new(),
         selected: HashSet::new(),
         errors,
     };
@@ -56,7 +55,7 @@ pub fn select<'src>(
 
 struct Selection<'a, 'src> {
     evaluator: Evaluator<'src>,
-    versions: BTreeMap<String, Vec<(bool, bool, Span)>>,
+    versions: IndexMap<String, Vec<(bool, bool, Span)>>,
     selected: HashSet<String>,
     errors: &'a mut Vec<Error>,
 }
