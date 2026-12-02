@@ -5,6 +5,7 @@ mod array_destinations;
 mod array_guard_compatibility;
 mod const_locals;
 mod const_parameters;
+mod constant_condition;
 mod declaration_provenance;
 mod diagnostic_spans;
 mod engine_primitives;

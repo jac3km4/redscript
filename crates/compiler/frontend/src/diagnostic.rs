@@ -154,6 +154,8 @@ pub enum Diagnostic<'ctx> {
     ScriptRefReturn(Span),
     #[error("unreachable code")]
     UnreachableCode(Span),
+    #[error("this condition is always `{0}`")]
+    ConstantCondition(bool, Span),
     /// An extension diagnostic with a caller-defined stable code.
     #[error("{0}")]
     Custom(BoxedError<'ctx>, &'static str, DiagnosticLevel, Span),
@@ -175,6 +177,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::ConstFieldWrite(..)
             | Self::ConstForwarding { .. }
             | Self::UnreachableCode(_)
+            | Self::ConstantCondition(_, _)
             | Self::ReplaceMethodConflict(_, _, _, _) => DiagnosticLevel::Warning,
             Self::ImportIsPrivate(_, _)
             | Self::LessVisibleOverride(..)
@@ -253,6 +256,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::TemporaryScriptRefEscape(span)
             | Self::ScriptRefReturn(span)
             | Self::UnreachableCode(span)
+            | Self::ConstantCondition(_, span)
             | Self::Custom(_, _, _, span) => *span,
         }
     }
@@ -317,6 +321,7 @@ impl<'ctx> Diagnostic<'ctx> {
             Self::TemporaryScriptRefEscape(_) => "TEMP_SCRIPT_REF_ESCAPE",
             Self::ScriptRefReturn(_) => "SCRIPT_REF_RETURN",
             Self::UnreachableCode(_) => "UNREACHABLE_CODE",
+            Self::ConstantCondition(_, _) => "CONSTANT_CONDITION",
             Self::Custom(_, code, _, _) => code,
         }
     }
