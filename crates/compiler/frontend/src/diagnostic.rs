@@ -152,6 +152,8 @@ pub enum Diagnostic<'ctx> {
     TemporaryScriptRefEscape(Span),
     #[error("non-native functions cannot return script_ref")]
     ScriptRefReturn(Span),
+    #[error("unreachable code")]
+    UnreachableCode(Span),
     /// An extension diagnostic with a caller-defined stable code.
     #[error("{0}")]
     Custom(BoxedError<'ctx>, &'static str, DiagnosticLevel, Span),
@@ -172,6 +174,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::ConstReceiverWrite(..)
             | Self::ConstFieldWrite(..)
             | Self::ConstForwarding { .. }
+            | Self::UnreachableCode(_)
             | Self::ReplaceMethodConflict(_, _, _, _) => DiagnosticLevel::Warning,
             Self::ImportIsPrivate(_, _)
             | Self::LessVisibleOverride(..)
@@ -249,6 +252,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::ConstForwarding { span, .. }
             | Self::TemporaryScriptRefEscape(span)
             | Self::ScriptRefReturn(span)
+            | Self::UnreachableCode(span)
             | Self::Custom(_, _, _, span) => *span,
         }
     }
@@ -312,6 +316,7 @@ impl<'ctx> Diagnostic<'ctx> {
             Self::ConstForwarding { .. } => "CONST_FORWARDING",
             Self::TemporaryScriptRefEscape(_) => "TEMP_SCRIPT_REF_ESCAPE",
             Self::ScriptRefReturn(_) => "SCRIPT_REF_RETURN",
+            Self::UnreachableCode(_) => "UNREACHABLE_CODE",
             Self::Custom(_, code, _, _) => code,
         }
     }

@@ -26,3 +26,4 @@ mod shared_defaults;
 mod switch_literals;
 mod temporary_metadata;
 mod unary_negation;
+mod unreachable_code;

@@ -1,7 +1,9 @@
 use crate::{CompileErrorReporter, FunctionId, LoweredFunction, Symbols};
 
+mod unreachable_code;
 mod unused_locals;
 
+pub use unreachable_code::UnreachableCode;
 pub use unused_locals::UnusedLocals;
 
 /// Per-function context available to diagnostic passes.
