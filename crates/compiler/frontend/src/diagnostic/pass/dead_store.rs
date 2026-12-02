@@ -179,8 +179,10 @@ impl<'ctx> DeadStoreVisitor<'_, 'ctx> {
             ir::Expr::Local(local, _) | ir::Expr::Capture(local, _) => {
                 pending.remove(local);
             }
-            ir::Expr::Const(..) | ir::Expr::Null { .. } | ir::Expr::Nop(_) => {}
-            ir::Expr::NewInstance { .. } => {}
+            ir::Expr::Const(..)
+            | ir::Expr::Null { .. }
+            | ir::Expr::Nop(_)
+            | ir::Expr::NewInstance { .. } => {}
             ir::Expr::Construct { args, .. } => {
                 for arg in args {
                     self.reads_expr(arg, pending);

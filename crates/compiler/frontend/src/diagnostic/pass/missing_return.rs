@@ -83,8 +83,8 @@ fn stmt_breaks_current(stmt: &ir::Stmt<'_>) -> bool {
                 .any(|branch| block_breaks_current(&branch.block))
                 || default.as_ref().is_some_and(block_breaks_current)
         }
-        // Nested loops and switches consume their own `break`.
-        ir::Stmt::While(..) | ir::Stmt::Switch { .. } => false,
+        // A `break` inside a nested loop or switch binds to that construct, so
+        // it cannot leave the current loop.
         _ => false,
     }
 }
