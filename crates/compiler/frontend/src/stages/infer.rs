@@ -2,6 +2,7 @@ use std::mem;
 use std::ops::Not;
 
 use bon::builder;
+use hashbrown::HashMap;
 use identity_hash::BuildIdentityHasher;
 use redscript_community_ast::{self as ast, FileId, Span, Spanned};
 use smallvec::smallvec;
@@ -179,7 +180,7 @@ impl<'scope, 'ctx> TypeInference<'scope, 'ctx> {
         &mut self,
         modules: &mut [InferStageModule<'scope, 'ctx>],
     ) -> Vec<Vec<Option<WrapInfo>>> {
-        let mut counts: IndexMap<MethodId<'ctx>, usize> = IndexMap::default();
+        let mut counts: HashMap<MethodId<'ctx>, usize> = HashMap::default();
         modules
             .iter_mut()
             .map(|module| {
@@ -313,7 +314,7 @@ fn lower_module<'m, 'ctx>(
             (Vec::new(), Vec::new())
         };
         let mut defaults = Vec::new();
-        let mut own_order: IndexMap<FieldIndex, u32> = IndexMap::default();
+        let mut own_order: HashMap<FieldIndex, u32> = HashMap::default();
         for item in &class_fields {
             if let Some(value) = &item.default {
                 own_order.insert(item.id, value.1.start);
