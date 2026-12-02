@@ -95,10 +95,11 @@ fn recursive_type_fields_emit_single_type_definitions() {
             );
         }
 
-        // The reserved definition must be filled in before the outer type is
-        // returned: a placeholder left pointing at the undefined index would
-        // serialize as a dangling element type.
-        let typ = single_type(&bundle, mangled);
+        // Every wrapper/collection type must appear after its inner element
+        // type in the pool: the game resolves pool types in index order and
+        // crashes if a collection (especially StaticArray) precedes its
+        // element type.
+        let (index, typ) = single_indexed_type(&bundle, mangled);
         assert_eq!(kind_name(typ.kind()), kind, "{mangled}");
         let inner = match typ.kind() {
             TypeKind::Ref(inner)
@@ -112,7 +113,83 @@ fn recursive_type_fields_emit_single_type_definitions() {
             other => panic!("unexpected kind {other:?} for {mangled}"),
         };
         assert_ne!(inner, TypeIndex::UNDEFINED, "{mangled} element type");
+        assert!(
+            u32::from(inner) < u32::from(index),
+            "{mangled} ({index:?}) must follow its element type {element} ({inner:?})"
+        );
         assert_eq!(&*bundle[bundle[inner].name()], element, "{mangled}");
+    }
+}
+
+#[test]
+fn collection_types_follow_their_element_types_in_pool() {
+    // Nested collections and static arrays of composite types must always be
+    // emitted after their element types (including across recursive cycles),
+    // with no duplicate type definitions.
+    let bundle = compile(&[(
+        "collections.reds",
+        "public class Elem extends IScriptable {}
+         public class Holder extends IScriptable {
+           public let matParams: [array<ref<Elem>>; 3];
+           public let weakArr: [wref<Elem>; 4];
+           public let nestedStatic: [[Float; 7]; 3];
+           public let nestedDyn: array<array<ref<Elem>>>;
+           public let dynOfStatic: array<[Int32; 4]>;
+           public let cyclic: [array<ref<Node>>; 3];
+           public let mutual: [array<ref<Alpha>>; 2];
+         }
+         public class Node extends IScriptable {
+           public let next: [array<ref<Node>>; 3];
+         }
+         public class Alpha extends IScriptable {
+           public let betas: [array<ref<Beta>>; 2];
+         }
+         public class Beta extends IScriptable {
+           public let alphas: [array<ref<Alpha>>; 2];
+         }",
+    )]);
+
+    for name in [
+        "array:ref:Elem[3]",
+        "array:ref:Elem",
+        "wref:Elem[4]",
+        "Float[7][3]",
+        "array:array:ref:Elem",
+        "array:Int32[4]",
+        "array:ref:Node[3]",
+        "array:ref:Node",
+        "array:ref:Alpha[2]",
+        "array:ref:Beta[2]",
+    ] {
+        assert_eq!(
+            count_types(&bundle, name),
+            1,
+            "expected exactly one type {name}"
+        );
+    }
+
+    for def in bundle.indexed_definitions() {
+        let IndexedDefinition::Type(index, typ) = def else {
+            continue;
+        };
+        let inner = match typ.kind() {
+            TypeKind::Ref(inner)
+            | TypeKind::WeakRef(inner)
+            | TypeKind::Array(inner)
+            | TypeKind::ScriptRef(inner)
+            | TypeKind::StaticArray {
+                element_type: inner,
+                ..
+            } => inner,
+            TypeKind::Primitive | TypeKind::Class => continue,
+        };
+        assert_ne!(inner, TypeIndex::UNDEFINED);
+        assert!(
+            u32::from(inner) < u32::from(index),
+            "type {} ({index:?}) references forward element {} ({inner:?})",
+            bundle[typ.name()],
+            bundle[bundle[inner].name()],
+        );
     }
 }
 
@@ -357,10 +434,17 @@ fn source_map(files: &[(&str, &str)]) -> SourceMap {
 
 /// Asserts exactly one type definition is named `name` and returns it.
 fn single_type<'a>(bundle: &'a ScriptBundle<'a>, name: &str) -> &'a Type {
+    single_indexed_type(bundle, name).1
+}
+
+/// Asserts exactly one type definition is named `name` and returns its index and definition.
+fn single_indexed_type<'a>(bundle: &'a ScriptBundle<'a>, name: &str) -> (TypeIndex, &'a Type) {
     let types = bundle
-        .definitions()
+        .indexed_definitions()
         .filter_map(|def| match def {
-            Definition::Type(typ) if &*bundle[typ.name()] == name => Some(typ),
+            IndexedDefinition::Type(index, typ) if &*bundle[typ.name()] == name => {
+                Some((index, typ))
+            }
             _ => None,
         })
         .collect::<Vec<_>>();
