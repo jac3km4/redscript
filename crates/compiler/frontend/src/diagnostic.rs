@@ -170,7 +170,7 @@ pub enum Diagnostic<'ctx> {
     #[error("not all code paths return a value")]
     MissingReturn(Span),
     #[error(
-        "this switch does not handle every enum variant; missing: {}",
+        "this switch does not handle every enum variant; missing: {} (add a `default:` branch if this is intentional)",
         sep_by(.0.iter(), ", ")
     )]
     NonExhaustiveEnumSwitch(Box<[&'ctx str]>, Span),

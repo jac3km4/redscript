@@ -39,6 +39,13 @@ fn reports_empty_while() {
 }
 
 #[test]
+fn allows_empty_call_condition_while() {
+    let source = "native func Poll() -> Bool;\nfunc Foo() -> Void {\n    while Poll() { }\n}";
+    let diagnostics = common::pass_diagnostics("branches.reds", source, &[&EmptyBranch]);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
 fn reports_local_no_op_statement() {
     let source = "func Foo(x: Int32) -> Void {\n    x;\n}";
     let diagnostics = common::pass_diagnostics("branches.reds", source, &[&NoOpStatement]);

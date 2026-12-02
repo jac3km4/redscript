@@ -12,7 +12,7 @@ fn reports_missing_variant() {
         diagnostics,
         vec![(
             "NON_EXHAUSTIVE_SWITCH".to_owned(),
-            "this switch does not handle every enum variant; missing: B".to_owned()
+            "this switch does not handle every enum variant; missing: B (add a `default:` branch if this is intentional)".to_owned()
         )]
     );
 }
@@ -42,7 +42,7 @@ fn lists_multiple_missing_variants() {
         diagnostics,
         vec![(
             "NON_EXHAUSTIVE_SWITCH".to_owned(),
-            "this switch does not handle every enum variant; missing: B, C".to_owned()
+            "this switch does not handle every enum variant; missing: B, C (add a `default:` branch if this is intentional)".to_owned()
         )]
     );
 }

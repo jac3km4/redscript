@@ -48,3 +48,25 @@ fn reports_breakable_infinite_loop() {
     assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     assert_eq!(diagnostics[0].0, "MISSING_RETURN");
 }
+
+#[test]
+fn allows_shared_case_bodies_that_return() {
+    let source = "enum Example { A = 0, B = 1, C = 2 }\nfunc Foo(x: Example) -> Bool {\n    switch x {\n        case Example.A:\n        case Example.B:\n            return true;\n        default:\n            return false;\n    }\n}";
+    let diagnostics = common::pass_diagnostics("missing_return.reds", source, &[&MissingReturn]);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
+fn reports_switch_with_breaking_default() {
+    let source = "func Foo(x: Int32) -> Bool {\n    switch x {\n        case 0: return true;\n        default: break;\n    }\n}";
+    let diagnostics = common::pass_diagnostics("missing_return.reds", source, &[&MissingReturn]);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(diagnostics[0].0, "MISSING_RETURN");
+}
+
+#[test]
+fn allows_callback_with_implicit_bool_return() {
+    let source = "class Listener {\n    protected cb func OnEvent() -> Bool {\n        let value = 1;\n    }\n}";
+    let diagnostics = common::pass_diagnostics("missing_return.reds", source, &[&MissingReturn]);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}

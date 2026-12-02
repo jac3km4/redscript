@@ -107,7 +107,13 @@ impl<'ctx> Visitor<'ctx> for BranchVisitor<'_, 'ctx> {
 
     fn visit_while(&mut self, while_loop: &ir::ConditionalBlock<'ctx>, span: Span) {
         self.visit_expr(&while_loop.condition);
-        if while_loop.block.stmts.is_empty() {
+        // `while <call>() {}` is the idiomatic drain/probe loop; only an empty
+        // loop with a literal `true` condition is suspicious.
+        let literal_true = matches!(
+            &*while_loop.condition,
+            ir::Expr::Const(ir::Const::Bool(true), _)
+        );
+        if literal_true && while_loop.block.stmts.is_empty() {
             self.report_empty(span);
         } else {
             self.visit_block(&while_loop.block);
