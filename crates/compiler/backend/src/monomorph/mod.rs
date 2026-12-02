@@ -449,55 +449,42 @@ impl<'ctx> Monomorphizer<'ctx> {
                     return type_idx;
                 }
                 (id, [arg]) if id == predef::SCRIPT_REF || id == predef::ARRAY => {
-                    // Reserve the outer definition before resolving the
-                    // argument: the argument's class can request this same type
-                    // through its own fields and signatures while it is being
-                    // emitted.
-                    let placeholder = if id == predef::SCRIPT_REF {
-                        PoolTypeKind::ScriptRef(PoolTypeIndex::UNDEFINED)
-                    } else {
-                        PoolTypeKind::Array(PoolTypeIndex::UNDEFINED)
-                    };
-                    let type_idx = define_type(typ, placeholder, symbols, bundle);
-                    self.types.insert(typ.clone(), type_idx);
-
+                    // Emit the element type before defining the outer collection:
+                    // the game loads pool types in index order and expects inner
+                    // types to precede outer collections. Resolving `arg` can emit
+                    // this collection re-entrantly while its class is defined, so
+                    // re-check `self.types` before defining it.
                     let arg = self.type_(arg, symbols, bundle);
+                    if let Some(&type_idx) = self.types.get(typ) {
+                        return type_idx;
+                    }
                     let kind = if id == predef::SCRIPT_REF {
                         PoolTypeKind::ScriptRef(arg)
                     } else {
                         PoolTypeKind::Array(arg)
                     };
-                    let name = bundle[type_idx].name();
-                    bundle[type_idx] = PoolType::new(name, kind);
-                    return type_idx;
+                    define_type(typ, kind, symbols, bundle)
                 }
                 (_, []) => define_type(typ, PoolTypeKind::Primitive, symbols, bundle),
                 (id, args) => {
                     if let [arg] = args
                         && let Some(size) = id.static_array_size()
                     {
-                        // Reserve the array before resolving its element type,
-                        // which can request this same array recursively.
-                        let placeholder = PoolTypeKind::StaticArray {
-                            element_type: PoolTypeIndex::UNDEFINED,
-                            size,
-                        };
-                        let type_idx = define_type(typ, placeholder, symbols, bundle);
-                        self.types.insert(typ.clone(), type_idx);
-
                         let element_type = self.type_(arg, symbols, bundle);
-                        let name = bundle[type_idx].name();
-                        bundle[type_idx] =
-                            PoolType::new(name, PoolTypeKind::StaticArray { element_type, size });
-                        return type_idx;
+                        if let Some(&type_idx) = self.types.get(typ) {
+                            return type_idx;
+                        }
+                        let array_t = PoolTypeKind::StaticArray { element_type, size };
+                        define_type(typ, array_t, symbols, bundle)
+                    } else {
+                        self.class_type(typ, bundle)
                     }
-                    self.class_type(typ, bundle)
                 }
             },
             _ => self.class_type(typ, bundle),
         };
-        // The recursive arms register the type before resolving the argument and
-        // return early, so everything reaching this point still needs inserting.
+        // `REF`/`WREF` register before recursing into `class` and return early;
+        // every other arm reaches here with its newly defined type.
         self.types.insert(typ.clone(), type_idx);
 
         if matches!(schema, TypeSchema::Aggregate(_)) {
