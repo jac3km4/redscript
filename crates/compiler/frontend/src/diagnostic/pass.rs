@@ -4,6 +4,7 @@ mod constant_condition;
 mod dead_store;
 mod duplicate_switch_case;
 mod empty_branch;
+mod missing_return;
 mod unreachable_code;
 mod unused_locals;
 
@@ -11,6 +12,7 @@ pub use constant_condition::ConstantCondition;
 pub use dead_store::DeadStore;
 pub use duplicate_switch_case::DuplicateSwitchCase;
 pub use empty_branch::{EmptyBranch, NoOpStatement};
+pub use missing_return::MissingReturn;
 pub use unreachable_code::UnreachableCode;
 pub use unused_locals::UnusedLocals;
 

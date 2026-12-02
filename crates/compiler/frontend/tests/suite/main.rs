@@ -18,6 +18,7 @@ mod implicit_static_calls;
 mod indexed_applicability;
 mod inheritance_cycles;
 mod invalid_signatures;
+mod missing_return;
 mod omitted_arguments;
 mod overload_argument_counts;
 mod overload_selection;

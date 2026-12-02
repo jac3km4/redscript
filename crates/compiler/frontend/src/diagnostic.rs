@@ -167,6 +167,8 @@ pub enum Diagnostic<'ctx> {
         .0.map(|name| format!(" `{name}`")).unwrap_or_default()
     )]
     DeadStore(Option<&'ctx str>, Span, Option<Span>),
+    #[error("not all code paths return a value")]
+    MissingReturn(Span),
     /// An extension diagnostic with a caller-defined stable code.
     #[error("{0}")]
     Custom(BoxedError<'ctx>, &'static str, DiagnosticLevel, Span),
@@ -192,6 +194,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::DuplicateSwitchCase(..)
             | Self::NoOpStatement(_)
             | Self::DeadStore(..)
+            | Self::MissingReturn(_)
             | Self::ReplaceMethodConflict(_, _, _, _) => DiagnosticLevel::Warning,
             Self::EmptyBranch(_) => DiagnosticLevel::Pedantic,
             Self::ImportIsPrivate(_, _)
@@ -276,6 +279,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::EmptyBranch(span)
             | Self::NoOpStatement(span)
             | Self::DeadStore(_, span, _)
+            | Self::MissingReturn(span)
             | Self::Custom(_, _, _, span) => *span,
         }
     }
@@ -345,6 +349,7 @@ impl<'ctx> Diagnostic<'ctx> {
             Self::EmptyBranch(_) => "EMPTY_BRANCH",
             Self::NoOpStatement(_) => "NO_OP_STATEMENT",
             Self::DeadStore(..) => "DEAD_STORE",
+            Self::MissingReturn(_) => "MISSING_RETURN",
             Self::Custom(_, code, _, _) => code,
         }
     }
