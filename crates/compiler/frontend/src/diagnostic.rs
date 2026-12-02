@@ -174,6 +174,10 @@ pub enum Diagnostic<'ctx> {
         sep_by(.0.iter(), ", ")
     )]
     NonExhaustiveEnumSwitch(Box<[&'ctx str]>, Span),
+    #[error(
+        "this `@wrapMethod` never calls `wrappedMethod`, so the original implementation is discarded"
+    )]
+    UnforwardedWrapMethod(Span),
     /// An extension diagnostic with a caller-defined stable code.
     #[error("{0}")]
     Custom(BoxedError<'ctx>, &'static str, DiagnosticLevel, Span),
@@ -201,6 +205,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::DeadStore(..)
             | Self::MissingReturn(_)
             | Self::NonExhaustiveEnumSwitch(..)
+            | Self::UnforwardedWrapMethod(_)
             | Self::ReplaceMethodConflict(_, _, _, _) => DiagnosticLevel::Warning,
             Self::EmptyBranch(_) => DiagnosticLevel::Pedantic,
             Self::ImportIsPrivate(_, _)
@@ -287,6 +292,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::DeadStore(_, span, _)
             | Self::MissingReturn(span)
             | Self::NonExhaustiveEnumSwitch(_, span)
+            | Self::UnforwardedWrapMethod(span)
             | Self::Custom(_, _, _, span) => *span,
         }
     }
@@ -358,6 +364,7 @@ impl<'ctx> Diagnostic<'ctx> {
             Self::DeadStore(..) => "DEAD_STORE",
             Self::MissingReturn(_) => "MISSING_RETURN",
             Self::NonExhaustiveEnumSwitch(..) => "NON_EXHAUSTIVE_SWITCH",
+            Self::UnforwardedWrapMethod(_) => "UNFORWARDED_WRAP_METHOD",
             Self::Custom(_, code, _, _) => code,
         }
     }

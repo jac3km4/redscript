@@ -6,6 +6,7 @@ mod duplicate_switch_case;
 mod empty_branch;
 mod missing_return;
 mod non_exhaustive_enum_switch;
+mod unforwarded_wrap_method;
 mod unreachable_code;
 mod unused_locals;
 
@@ -15,6 +16,7 @@ pub use duplicate_switch_case::DuplicateSwitchCase;
 pub use empty_branch::{EmptyBranch, NoOpStatement};
 pub use missing_return::MissingReturn;
 pub use non_exhaustive_enum_switch::NonExhaustiveEnumSwitch;
+pub use unforwarded_wrap_method::UnforwardedWrapMethod;
 pub use unreachable_code::UnreachableCode;
 pub use unused_locals::UnusedLocals;
 

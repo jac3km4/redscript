@@ -32,4 +32,5 @@ mod shared_defaults;
 mod switch_literals;
 mod temporary_metadata;
 mod unary_negation;
+mod unforwarded_wrap_method;
 mod unreachable_code;
