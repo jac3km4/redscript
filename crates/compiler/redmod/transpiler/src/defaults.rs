@@ -1,7 +1,6 @@
 //! Elide only first-execution defaults whose values are overwritten before use.
 
 use hashbrown::HashSet;
-
 use redscript_community_ast::Span;
 use redscript_compiler_frontend::ir::{self, Visitor};
 
