@@ -9,6 +9,7 @@ mod constant_condition;
 mod declaration_provenance;
 mod diagnostic_spans;
 mod duplicate_switch_case;
+mod empty_branch;
 mod engine_primitives;
 mod enum_storage;
 mod generic_static_hiding;

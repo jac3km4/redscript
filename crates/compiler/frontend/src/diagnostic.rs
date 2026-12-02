@@ -158,6 +158,10 @@ pub enum Diagnostic<'ctx> {
     ConstantCondition(bool, Span),
     #[error("duplicate `case` value; this branch can never run")]
     DuplicateSwitchCase(Span, Option<Span>),
+    #[error("this branch is empty")]
+    EmptyBranch(Span),
+    #[error("this expression has no effect")]
+    NoOpStatement(Span),
     /// An extension diagnostic with a caller-defined stable code.
     #[error("{0}")]
     Custom(BoxedError<'ctx>, &'static str, DiagnosticLevel, Span),
@@ -181,7 +185,9 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::UnreachableCode(_)
             | Self::ConstantCondition(_, _)
             | Self::DuplicateSwitchCase(..)
+            | Self::NoOpStatement(_)
             | Self::ReplaceMethodConflict(_, _, _, _) => DiagnosticLevel::Warning,
+            Self::EmptyBranch(_) => DiagnosticLevel::Pedantic,
             Self::ImportIsPrivate(_, _)
             | Self::LessVisibleOverride(..)
             | Self::OverrideConstMismatch { .. }
@@ -261,6 +267,8 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::UnreachableCode(span)
             | Self::ConstantCondition(_, span)
             | Self::DuplicateSwitchCase(span, _)
+            | Self::EmptyBranch(span)
+            | Self::NoOpStatement(span)
             | Self::Custom(_, _, _, span) => *span,
         }
     }
@@ -327,6 +335,8 @@ impl<'ctx> Diagnostic<'ctx> {
             Self::UnreachableCode(_) => "UNREACHABLE_CODE",
             Self::ConstantCondition(_, _) => "CONSTANT_CONDITION",
             Self::DuplicateSwitchCase(..) => "DUPLICATE_SWITCH_CASE",
+            Self::EmptyBranch(_) => "EMPTY_BRANCH",
+            Self::NoOpStatement(_) => "NO_OP_STATEMENT",
             Self::Custom(_, code, _, _) => code,
         }
     }
