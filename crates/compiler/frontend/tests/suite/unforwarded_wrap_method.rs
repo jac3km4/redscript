@@ -70,19 +70,18 @@ fn run(source: &str) -> Vec<(String, String)> {
 
 #[test]
 fn reports_wrapper_without_forward() {
-    let diagnostics = run(
-        "@wrapMethod(HostClass)\nfunc HelloWorld() {\n}",
-    );
+    let diagnostics = run("@wrapMethod(HostClass)\nfunc HelloWorld() {\n}");
     assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     assert_eq!(diagnostics[0].0, "UNFORWARDED_WRAP_METHOD");
-    assert!(diagnostics[0].1.contains("func HelloWorld"), "{diagnostics:?}");
+    assert!(
+        diagnostics[0].1.contains("func HelloWorld"),
+        "{diagnostics:?}"
+    );
 }
 
 #[test]
 fn allows_wrapper_that_forwards() {
-    let diagnostics = run(
-        "@wrapMethod(HostClass)\nfunc HelloWorld() {\n    wrappedMethod();\n}",
-    );
+    let diagnostics = run("@wrapMethod(HostClass)\nfunc HelloWorld() {\n    wrappedMethod();\n}");
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
@@ -96,8 +95,6 @@ fn allows_wrapper_forwarding_from_closure() {
 
 #[test]
 fn ignores_replace_method() {
-    let diagnostics = run(
-        "@replaceMethod(HostClass)\nfunc HelloWorld() {\n}",
-    );
+    let diagnostics = run("@replaceMethod(HostClass)\nfunc HelloWorld() {\n}");
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }

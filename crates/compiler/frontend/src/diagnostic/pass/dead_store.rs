@@ -90,9 +90,7 @@ impl<'ctx> DeadStoreVisitor<'_, 'ctx> {
                 self.analyze_block(&while_loop.block);
             }
             ir::Stmt::If {
-                branches,
-                default,
-                ..
+                branches, default, ..
             } => {
                 for branch in branches {
                     self.reads_expr(&branch.condition, pending);

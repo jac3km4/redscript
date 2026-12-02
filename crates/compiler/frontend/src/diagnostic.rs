@@ -668,7 +668,10 @@ mod tests {
         assert!(reporter.reported().is_empty(), "{reporter:?}");
 
         for (id, function) in unit.functions_with_ids() {
-            let ctx = crate::pass::DiagnosticContext { id, symbols: &symbols };
+            let ctx = crate::pass::DiagnosticContext {
+                id,
+                symbols: &symbols,
+            };
             UnusedLocals.run(&ctx, function, &mut reporter);
         }
         let diagnostics = reporter.reported();

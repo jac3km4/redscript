@@ -56,10 +56,7 @@ struct BranchVisitor<'a, 'ctx> {
 fn is_no_op(expr: &ir::Expr<'_>) -> bool {
     matches!(
         expr,
-        ir::Expr::Local(..)
-            | ir::Expr::Capture(..)
-            | ir::Expr::Const(..)
-            | ir::Expr::Null { .. }
+        ir::Expr::Local(..) | ir::Expr::Capture(..) | ir::Expr::Const(..) | ir::Expr::Null { .. }
     )
 }
 
@@ -78,8 +75,7 @@ impl<'ctx> Visitor<'ctx> for BranchVisitor<'_, 'ctx> {
                 && let ir::Stmt::Expr(expr) = stmt
                 && is_no_op(expr)
             {
-                self.reporter
-                    .report(Diagnostic::NoOpStatement(expr.span()));
+                self.reporter.report(Diagnostic::NoOpStatement(expr.span()));
             }
             self.visit_stmt(stmt);
         }

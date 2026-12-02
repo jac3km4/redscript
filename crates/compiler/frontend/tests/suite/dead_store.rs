@@ -15,7 +15,8 @@ fn reports_overwritten_initializer() {
 
 #[test]
 fn reports_overwritten_assignment_after_declaration() {
-    let source = "func Foo() -> Int32 {\n    let x: Int32;\n    x = 1;\n    x = 2;\n    return x;\n}";
+    let source =
+        "func Foo() -> Int32 {\n    let x: Int32;\n    x = 1;\n    x = 2;\n    return x;\n}";
     let diagnostics = common::pass_diagnostics("dead_store.reds", source, &[&DeadStore]);
     assert_eq!(
         diagnostics,

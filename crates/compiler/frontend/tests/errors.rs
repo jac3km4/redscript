@@ -126,7 +126,10 @@ fn unused_locals() {
     assert!(reporter.reported().is_empty());
 
     for (id, function) in unit.functions_with_ids() {
-        let ctx = redscript_compiler_frontend::pass::DiagnosticContext { id, symbols: &symbols };
+        let ctx = redscript_compiler_frontend::pass::DiagnosticContext {
+            id,
+            symbols: &symbols,
+        };
         UnusedLocals.run(&ctx, function, &mut reporter);
     }
     let mut diagnostics = reporter.into_reported();

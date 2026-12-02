@@ -42,25 +42,17 @@ fn stmt_never_falls_through(stmt: &ir::Stmt<'_>) -> bool {
         ir::Stmt::Return(..) => true,
         ir::Stmt::Block(block, _) => block_never_falls_through(block),
         ir::Stmt::If {
-            branches,
-            default,
-            ..
+            branches, default, ..
         } => {
-            default
-                .as_ref()
-                .is_some_and(block_never_falls_through)
+            default.as_ref().is_some_and(block_never_falls_through)
                 && branches
                     .iter()
                     .all(|branch| block_never_falls_through(&branch.block))
         }
         ir::Stmt::Switch {
-            branches,
-            default,
-            ..
+            branches, default, ..
         } => {
-            default
-                .as_ref()
-                .is_some_and(block_never_falls_through)
+            default.as_ref().is_some_and(block_never_falls_through)
                 && branches
                     .iter()
                     .all(|case| block_never_falls_through(&case.block))
@@ -84,9 +76,7 @@ fn stmt_breaks_current(stmt: &ir::Stmt<'_>) -> bool {
         ir::Stmt::Break(_) => true,
         ir::Stmt::Block(block, _) => block_breaks_current(block),
         ir::Stmt::If {
-            branches,
-            default,
-            ..
+            branches, default, ..
         } => {
             branches
                 .iter()

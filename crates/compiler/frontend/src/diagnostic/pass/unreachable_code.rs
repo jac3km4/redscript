@@ -63,9 +63,7 @@ fn stmt_termination(stmt: &ir::Stmt<'_>) -> Termination {
         ir::Stmt::Break(_) | ir::Stmt::Continue(_) => Termination::BreakOrContinue,
         ir::Stmt::Block(block, _) => block_termination(block),
         ir::Stmt::If {
-            branches,
-            default,
-            ..
+            branches, default, ..
         } => {
             // Without an `else`, the falling-through path keeps the statement reachable.
             let Some(default) = default else {
@@ -90,9 +88,7 @@ fn stmt_termination(stmt: &ir::Stmt<'_>) -> Termination {
             }
         }
         ir::Stmt::Switch {
-            branches,
-            default,
-            ..
+            branches, default, ..
         } => {
             // A `break` inside a case only exits the `switch`, so code after it
             // stays reachable. Only an exhaustive all-returning switch escapes.
@@ -122,7 +118,8 @@ impl<'ctx> Visitor<'ctx> for UnreachableCodeVisitor<'_, 'ctx> {
         for stmt in &block.stmts {
             if terminated {
                 if Self::reportable(stmt) {
-                    self.reporter.report(Diagnostic::UnreachableCode(stmt.span()));
+                    self.reporter
+                        .report(Diagnostic::UnreachableCode(stmt.span()));
                     // One report per dead tail is enough; the tail itself is
                     // already unreachable and its nested blocks are dead too.
                     return;

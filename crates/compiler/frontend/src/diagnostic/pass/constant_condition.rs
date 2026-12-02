@@ -54,7 +54,8 @@ impl<'ctx> Visitor<'ctx> for ConstantConditionVisitor<'_, 'ctx> {
         // hoisted prefix rewrites the authored condition to a synthetic `true`
         // carrying the whole statement span. Never flag either case.
         if let ir::Expr::Const(ir::Const::Bool(false), span) = &*while_loop.condition {
-            self.reporter.report(Diagnostic::ConstantCondition(false, *span));
+            self.reporter
+                .report(Diagnostic::ConstantCondition(false, *span));
         }
         self.visit_expr(&while_loop.condition);
         self.visit_block(&while_loop.block);
