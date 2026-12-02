@@ -539,7 +539,7 @@ fn run(root: &Path, output: &Path) -> io::Result<()> {
         &mut reporter,
         &interner,
     );
-    unit.run_diagnostics(&[&UnusedLocals], &mut reporter);
+    unit.run_diagnostics(&symbols, &[&UnusedLocals], &mut reporter);
     let adapter_errors = errors.len();
     for error in &errors {
         records.push(Record::adapter(&sources, "adapter-processing", error)?);

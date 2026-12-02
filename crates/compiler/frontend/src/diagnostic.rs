@@ -600,7 +600,7 @@ mod tests {
         let file = sources.push_back("arrays.reds", source);
         let interner = TypeInterner::default();
         let mut reporter = crate::CompileErrorReporter::default();
-        let (unit, _) = infer_from_sources(
+        let (unit, symbols) = infer_from_sources(
             &sources,
             Symbols::with_default_types(),
             &mut reporter,
@@ -608,8 +608,9 @@ mod tests {
         );
         assert!(reporter.reported().is_empty(), "{reporter:?}");
 
-        for function in unit.all_functions() {
-            UnusedLocals.run(function, &mut reporter);
+        for (id, function) in unit.functions_with_ids() {
+            let ctx = crate::pass::DiagnosticContext { id, symbols: &symbols };
+            UnusedLocals.run(&ctx, function, &mut reporter);
         }
         let diagnostics = reporter.reported();
         assert_eq!(diagnostics.len(), 5, "{diagnostics:?}");

@@ -117,7 +117,7 @@ fn unused_locals() {
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
     let mut reporter = CompileErrorReporter::default();
-    let (unit, _) = infer_from_sources(
+    let (unit, symbols) = infer_from_sources(
         &sources,
         Symbols::with_default_types(),
         &mut reporter,
@@ -125,8 +125,9 @@ fn unused_locals() {
     );
     assert!(reporter.reported().is_empty());
 
-    for function in unit.all_functions() {
-        UnusedLocals.run(function, &mut reporter);
+    for (id, function) in unit.functions_with_ids() {
+        let ctx = redscript_compiler_frontend::pass::DiagnosticContext { id, symbols: &symbols };
+        UnusedLocals.run(&ctx, function, &mut reporter);
     }
     let mut diagnostics = reporter.into_reported();
     assert_eq!(diagnostics.len(), 2);

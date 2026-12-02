@@ -1,15 +1,36 @@
-use crate::{CompileErrorReporter, LoweredFunction};
+use crate::{CompileErrorReporter, FunctionId, LoweredFunction, Symbols};
 
 mod unused_locals;
 
 pub use unused_locals::UnusedLocals;
 
+/// Per-function context available to diagnostic passes.
+///
+/// `id` identifies the resolved declaration being inspected and `symbols`
+/// exposes the resolved program (type schemas, function signatures, enum
+/// variants) needed by passes that reason beyond the lowered IR alone.
+#[derive(Debug, Clone, Copy)]
+pub struct DiagnosticContext<'a, 'ctx> {
+    pub id: FunctionId<'ctx>,
+    pub symbols: &'a Symbols<'ctx>,
+}
+
 #[cfg(not(feature = "sync"))]
 pub trait DiagnosticPass {
-    fn run<'ctx>(&self, func: &LoweredFunction<'ctx>, reporter: &mut CompileErrorReporter<'ctx>);
+    fn run<'ctx>(
+        &self,
+        ctx: &DiagnosticContext<'_, 'ctx>,
+        func: &LoweredFunction<'ctx>,
+        reporter: &mut CompileErrorReporter<'ctx>,
+    );
 }
 
 #[cfg(feature = "sync")]
 pub trait DiagnosticPass: Sync {
-    fn run<'ctx>(&self, func: &LoweredFunction<'ctx>, reporter: &mut CompileErrorReporter<'ctx>);
+    fn run<'ctx>(
+        &self,
+        ctx: &DiagnosticContext<'_, 'ctx>,
+        func: &LoweredFunction<'ctx>,
+        reporter: &mut CompileErrorReporter<'ctx>,
+    );
 }

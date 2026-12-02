@@ -10,7 +10,7 @@ use super::provenance::{DeclarationPath, ResolvedDeclaration};
 use super::resolution::Scope;
 use super::resolution::constants::ident;
 use crate::diagnostic::FunctionSignature;
-use crate::diagnostic::pass::DiagnosticPass;
+use crate::diagnostic::pass::{DiagnosticContext, DiagnosticPass};
 use crate::lower::{Env, Lower};
 use crate::symbols::FreeFunctionIndexes;
 use crate::{
@@ -1016,6 +1016,7 @@ impl<'ctx> LoweredCompilationUnit<'ctx> {
 
     pub fn run_diagnostics(
         &self,
+        symbols: &Symbols<'ctx>,
         passes: &[&'static dyn DiagnosticPass],
         reporter: &mut CompileErrorReporter<'ctx>,
     ) {
@@ -1023,13 +1024,14 @@ impl<'ctx> LoweredCompilationUnit<'ctx> {
             return;
         }
 
-        let functions = self.all_functions().collect::<Vec<_>>();
+        let functions = self.functions_with_ids().collect::<Vec<_>>();
         crate::parallel::report_ordered(
             functions,
-            |func| {
+            |(id, func)| {
                 let mut local = CompileErrorReporter::default();
+                let ctx = DiagnosticContext { id, symbols };
                 for pass in passes {
-                    pass.run(func, &mut local);
+                    pass.run(&ctx, func, &mut local);
                 }
                 local.into_reported()
             },

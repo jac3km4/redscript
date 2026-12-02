@@ -1,7 +1,7 @@
 use hashbrown::{HashMap, HashSet};
 use redscript_community_ast::Span;
 
-use super::DiagnosticPass;
+use super::{DiagnosticContext, DiagnosticPass};
 use crate::visitor::Visitor;
 use crate::{CompileErrorReporter, Diagnostic, LoweredFunction, ir};
 
@@ -9,7 +9,12 @@ use crate::{CompileErrorReporter, Diagnostic, LoweredFunction, ir};
 pub struct UnusedLocals;
 
 impl DiagnosticPass for UnusedLocals {
-    fn run<'ctx>(&self, func: &LoweredFunction<'ctx>, reporter: &mut CompileErrorReporter<'ctx>) {
+    fn run<'ctx>(
+        &self,
+        _ctx: &DiagnosticContext<'_, 'ctx>,
+        func: &LoweredFunction<'ctx>,
+        reporter: &mut CompileErrorReporter<'ctx>,
+    ) {
         let mut visitor = UnusedLocalVisitor::new(func);
         visitor.visit_block(&func.block);
 

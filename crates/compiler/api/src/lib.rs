@@ -72,7 +72,7 @@ impl<'ctx> CheckedSources<'ctx> {
         let evaluator = Evaluator::from_modules(&modules);
         let (unit, symbols) =
             process_sources(modules, symbols, evaluator, &mut reporter, type_interner);
-        unit.run_diagnostics(diagnostics, &mut reporter);
+        unit.run_diagnostics(&symbols, diagnostics, &mut reporter);
         let mut diagnostics = reporter.into_reported();
         diagnostics.sort_by_key(Diagnostic::is_error);
         Self {
