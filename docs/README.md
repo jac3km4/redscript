@@ -77,6 +77,10 @@ CLI `compile` and `lint` default to strict diagnostics. Passing `--runtime-compa
 SCC's fatal threshold without guaranteeing correct legacy evaluation. See the
 [diagnostic mode contract](community-language.md#diagnostics-and-tool-boundaries).
 
+Optional static-analysis warnings are opt-in with repeatable `-W/--warn-on` flags (unreachable
+code, dead stores, missing returns, non-exhaustive enum switches, and more). See the
+[warning pass reference](community-language.md#optional-warning-passes).
+
 - **Crate APIs:**
   - [REDmod Adapter API](../crates/compiler/redmod/adapter/README.md)
   - [REDmod Transpiler API](../crates/compiler/redmod/transpiler/README.md)

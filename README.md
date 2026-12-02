@@ -53,7 +53,7 @@ redscript-cli format -s <source_path> --save
 redscript-cli transpile-redmod -s <source_dir> -o <mod_dir>
 ```
 
-`compile` and `lint` are strict by default; `--runtime-compatible` matches SCC's fatal-error threshold while still reporting diagnostics. See the [diagnostic mode contract](docs/community-language.md#diagnostics-and-tool-boundaries).
+`compile` and `lint` are strict by default; `--runtime-compatible` matches SCC's fatal-error threshold while still reporting diagnostics. See the [diagnostic mode contract](docs/community-language.md#diagnostics-and-tool-boundaries). Optional warning passes are opt-in with `-W/--warn-on`; see the [warning pass reference](docs/community-language.md#optional-warning-passes).
 
 ## Language Documentation
 

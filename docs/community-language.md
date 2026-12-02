@@ -40,6 +40,10 @@ tutorials are available on the [REDscript wiki](https://wiki.redmodding.org/reds
   - [Type inference safeguards and hardening](#type-inference-safeguards-and-hardening)
   - [Invalid signature recovery](#invalid-signature-recovery)
 - [Diagnostics and tool boundaries](#diagnostics-and-tool-boundaries)
+  - [Diagnostic modes](#diagnostic-modes)
+  - [Optional warning passes](#optional-warning-passes)
+  - [Compiler API](#compiler-api)
+  - [Decompiler and transpiler boundaries](#decompiler-and-transpiler-boundaries)
 
 ---
 
@@ -349,6 +353,25 @@ When a parameter or return type fails to resolve in a function declaration:
 The CLI commands `compile` and `lint` enforce strict validation by default:
 - **Default (Strict):** Fatal threshold is `DiagnosticLevel::ErrorAllowedAtRuntime`. Access/visibility violations and other `ErrorAllowedAtRuntime` diagnostics fail the build. Warnings (including const parameter/field/receiver writes and uncertain const forwarding) are reported but do not fail.
 - **`--runtime-compatible`:** Fatal threshold is `DiagnosticLevel::Error`, matching official SCC compiler behavior. `ErrorAllowedAtRuntime` diagnostics are reported without failing the compilation or preventing output bundle generation. Hard errors (syntax errors, const-local writes, unresolvable overloads) still fail the build.
+
+### Optional warning passes
+
+`compile` and `lint` accept repeatable `-W/--warn-on <name>` flags. The CLI enables none by default; `redscript-compiler-api` enables every pass except `empty_branch`.
+
+| Name | Level | Reports |
+| --- | --- | --- |
+| `unused_locals` | warning | Variables that are declared but never read. |
+| `unreachable_code` | warning | Statements that cannot run because a preceding statement always exits. |
+| `constant_condition` | warning | `if`/ternary conditions and `while false` that are always the same value. `while true` is allowed. |
+| `duplicate_switch_case` | warning | Repeated constant `case` labels in one `switch`. |
+| `empty_branch` | pedantic | Empty `if`/`else`/`while` bodies. |
+| `no_op_statement` | warning | Standalone expressions with no effect, such as `x;` or `42;`. |
+| `dead_store` | warning | A local assignment overwritten before its value is read. |
+| `missing_return` | warning | A non-`Void` function with a path that falls through without returning. |
+| `non_exhaustive_switch` | warning | A `switch` over an enum without `default:` that omits variants. |
+| `unforwarded_wrap_method` | warning | A `@wrapMethod` body that never calls `wrappedMethod`. |
+
+Diagnostics below the selected `-L/--warn-level` are hidden, so `empty_branch` requires `-L pedantic`. Warnings never fail a strict build; fatality is controlled by the diagnostic modes above.
 
 ### Compiler API
 
