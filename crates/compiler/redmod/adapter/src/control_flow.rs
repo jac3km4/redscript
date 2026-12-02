@@ -3,8 +3,7 @@
 //! A guarded header at the loop head runs on every back edge, including continue
 //! through a switch. The first-entry flag is reset at the loop's execution site,
 //! not in the function prologue (important for loops nested in other loops).
-use std::collections::HashMap;
-
+use hashbrown::HashMap;
 use redscript_community_ast::Span;
 use redscript_compiler_frontend::{LoweredCompilationUnit, LoweredFunction, PolyType, ir, predef};
 

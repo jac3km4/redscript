@@ -11,10 +11,10 @@ mod policy;
 mod semantic;
 mod validate;
 
-use std::collections::HashSet;
 use std::fmt;
 
 pub use bridge::{AdaptedModule, CapabilityError};
+use hashbrown::HashSet;
 pub use policy::{ArrayOperation, array_operations};
 use redscript_community_ast::{FileId, SourceModule, Span};
 use redscript_compiler_frontend::{

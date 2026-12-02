@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -6,6 +5,7 @@ use std::time::Duration;
 
 use anyhow::{Context, ensure};
 use argh::FromArgs;
+use hashbrown::HashSet;
 use redscript_compiler_api::ast::{FileId, SourceMap};
 use redscript_compiler_api::{
     BOOT_LIBRARY, CompilationInputs, ScriptBundle, SourceMapExt, Symbols, TypeFlagRegistry,

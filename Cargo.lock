@@ -1100,6 +1100,7 @@ dependencies = [
 name = "redscript-redmod-adapter"
 version = "1.0.3"
 dependencies = [
+ "hashbrown 0.17.2",
  "insta",
  "redscript-community-ast",
  "redscript-community-parser",

@@ -1,5 +1,4 @@
-use std::collections::{HashMap, HashSet};
-
+use hashbrown::{HashMap, HashSet};
 use redscript_community_ast::Span;
 
 use crate::diagnostic::ConstWriteAction;
@@ -703,7 +702,7 @@ impl<'ctx> Visitor<'ctx> for ConstWrites<'_, 'ctx> {
         let script_ref_captures = closure
             .captures
             .iter()
-            .filter(|local| {
+            .filter(|&local| {
                 self.script_ref_locals.contains(local) || self.script_ref_captures.contains(local)
             })
             .copied()

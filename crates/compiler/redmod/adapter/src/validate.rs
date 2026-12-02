@@ -1,6 +1,6 @@
-use std::collections::HashSet;
 use std::convert::Infallible;
 
+use hashbrown::HashSet;
 use redscript_community_ast::{self as ast, AstNode, AstVisitor, FileId, Span};
 use redscript_compiler_frontend::{FieldId, LoweredCompilationUnit, MethodId, Symbols};
 

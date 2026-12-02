@@ -1,7 +1,8 @@
 //! Conservative source-signature grouping before shared declaration collection.
 //! Types are span-free AST spellings; generic/alias equivalence is not inferred here.
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
+use hashbrown::HashSet;
 use redscript_community_ast::{self as ast, Span};
 use redscript_compiler_frontend::Evaluator;
 

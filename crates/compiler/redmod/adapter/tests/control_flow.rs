@@ -1,5 +1,4 @@
-use std::collections::HashMap;
-
+use hashbrown::HashMap;
 use redscript_community_ast::SourceMap;
 use redscript_compiler_frontend::{
     CompileErrorReporter, LoweredCompilationUnit, Symbols, TypeInterner, ir,

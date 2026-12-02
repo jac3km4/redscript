@@ -1,6 +1,5 @@
 //! Diagnose changed array evaluation while retaining legacy lowering for runtime compatibility.
-use std::collections::HashMap;
-
+use hashbrown::HashMap;
 use redscript_community_ast::Span;
 
 use super::{Error, LowerReporter};

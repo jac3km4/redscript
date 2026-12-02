@@ -1,6 +1,5 @@
 //! Target access checks on resolved fields, including reads nested in calls/places.
-use std::collections::HashSet;
-
+use hashbrown::HashSet;
 use redscript_community_ast::{FileId, Span};
 use redscript_compiler_frontend::ir::Visitor;
 use redscript_compiler_frontend::{FieldId, LoweredCompilationUnit, RefType, Symbols, TypeId, ir};
