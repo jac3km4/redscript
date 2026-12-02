@@ -6,6 +6,7 @@ mod array_guard_compatibility;
 mod const_locals;
 mod const_parameters;
 mod constant_condition;
+mod dead_store;
 mod declaration_provenance;
 mod diagnostic_spans;
 mod duplicate_switch_case;

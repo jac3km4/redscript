@@ -162,6 +162,11 @@ pub enum Diagnostic<'ctx> {
     EmptyBranch(Span),
     #[error("this expression has no effect")]
     NoOpStatement(Span),
+    #[error(
+        "value assigned to{} is never read before it is overwritten",
+        .0.map(|name| format!(" `{name}`")).unwrap_or_default()
+    )]
+    DeadStore(Option<&'ctx str>, Span, Option<Span>),
     /// An extension diagnostic with a caller-defined stable code.
     #[error("{0}")]
     Custom(BoxedError<'ctx>, &'static str, DiagnosticLevel, Span),
@@ -186,6 +191,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::ConstantCondition(_, _)
             | Self::DuplicateSwitchCase(..)
             | Self::NoOpStatement(_)
+            | Self::DeadStore(..)
             | Self::ReplaceMethodConflict(_, _, _, _) => DiagnosticLevel::Warning,
             Self::EmptyBranch(_) => DiagnosticLevel::Pedantic,
             Self::ImportIsPrivate(_, _)
@@ -269,6 +275,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::DuplicateSwitchCase(span, _)
             | Self::EmptyBranch(span)
             | Self::NoOpStatement(span)
+            | Self::DeadStore(_, span, _)
             | Self::Custom(_, _, _, span) => *span,
         }
     }
@@ -337,12 +344,16 @@ impl<'ctx> Diagnostic<'ctx> {
             Self::DuplicateSwitchCase(..) => "DUPLICATE_SWITCH_CASE",
             Self::EmptyBranch(_) => "EMPTY_BRANCH",
             Self::NoOpStatement(_) => "NO_OP_STATEMENT",
+            Self::DeadStore(..) => "DEAD_STORE",
             Self::Custom(_, code, _, _) => code,
         }
     }
 
     pub fn related_locations(&self) -> impl Iterator<Item = (Span, &'static str)> {
         match self {
+            Self::DeadStore(_, _, Some(overwritten)) => {
+                Some((*overwritten, "overwritten here without a read"))
+            }
             Self::DuplicateSwitchCase(_, Some(previous)) => {
                 Some((*previous, "first case with this value is here"))
             }
