@@ -1,10 +1,12 @@
 use crate::{CompileErrorReporter, FunctionId, LoweredFunction, Symbols};
 
 mod constant_condition;
+mod duplicate_switch_case;
 mod unreachable_code;
 mod unused_locals;
 
 pub use constant_condition::ConstantCondition;
+pub use duplicate_switch_case::DuplicateSwitchCase;
 pub use unreachable_code::UnreachableCode;
 pub use unused_locals::UnusedLocals;
 

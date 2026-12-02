@@ -156,6 +156,8 @@ pub enum Diagnostic<'ctx> {
     UnreachableCode(Span),
     #[error("this condition is always `{0}`")]
     ConstantCondition(bool, Span),
+    #[error("duplicate `case` value; this branch can never run")]
+    DuplicateSwitchCase(Span, Option<Span>),
     /// An extension diagnostic with a caller-defined stable code.
     #[error("{0}")]
     Custom(BoxedError<'ctx>, &'static str, DiagnosticLevel, Span),
@@ -178,6 +180,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::ConstForwarding { .. }
             | Self::UnreachableCode(_)
             | Self::ConstantCondition(_, _)
+            | Self::DuplicateSwitchCase(..)
             | Self::ReplaceMethodConflict(_, _, _, _) => DiagnosticLevel::Warning,
             Self::ImportIsPrivate(_, _)
             | Self::LessVisibleOverride(..)
@@ -257,6 +260,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::ScriptRefReturn(span)
             | Self::UnreachableCode(span)
             | Self::ConstantCondition(_, span)
+            | Self::DuplicateSwitchCase(span, _)
             | Self::Custom(_, _, _, span) => *span,
         }
     }
@@ -322,12 +326,16 @@ impl<'ctx> Diagnostic<'ctx> {
             Self::ScriptRefReturn(_) => "SCRIPT_REF_RETURN",
             Self::UnreachableCode(_) => "UNREACHABLE_CODE",
             Self::ConstantCondition(_, _) => "CONSTANT_CONDITION",
+            Self::DuplicateSwitchCase(..) => "DUPLICATE_SWITCH_CASE",
             Self::Custom(_, code, _, _) => code,
         }
     }
 
     pub fn related_locations(&self) -> impl Iterator<Item = (Span, &'static str)> {
         match self {
+            Self::DuplicateSwitchCase(_, Some(previous)) => {
+                Some((*previous, "first case with this value is here"))
+            }
             Self::ReplaceMethodConflict(_, _, _, previous) => {
                 Some((*previous, "previous replacement is overridden here"))
             }
