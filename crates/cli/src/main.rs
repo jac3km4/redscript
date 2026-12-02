@@ -88,7 +88,7 @@ struct CompileOpts {
     /// path to an output .redscripts file
     #[argh(option, short = 'o')]
     output: PathBuf,
-    /// enable a warning (accepted: unused_locals; default: none; repeatable)
+    /// enable a warning (accepted: unused_locals, unreachable_code, constant_condition, duplicate_switch_case, empty_branch, no_op_statement, dead_store, missing_return, non_exhaustive_switch, unforwarded_wrap_method; default: none; repeatable)
     #[argh(option, short = 'W')]
     warn_on: Vec<WarnOn>,
     /// minimum diagnostic level (accepted: pedantic, warning; default: warning)
@@ -109,7 +109,7 @@ struct LintOpts {
     /// path to a .redscripts file to use for incremental compilation
     #[argh(option, short = 'b')]
     bundle: PathBuf,
-    /// enable a warning (accepted: unused_locals; default: none; repeatable)
+    /// enable a warning (accepted: unused_locals, unreachable_code, constant_condition, duplicate_switch_case, empty_branch, no_op_statement, dead_store, missing_return, non_exhaustive_switch, unforwarded_wrap_method; default: none; repeatable)
     #[argh(option, short = 'W')]
     warn_on: Vec<WarnOn>,
     /// minimum diagnostic level (accepted: pedantic, warning; default: warning)
@@ -241,15 +241,37 @@ impl From<&FormatOpts> for FormatArgs {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WarnOn {
     UnusedLocals,
+    UnreachableCode,
+    ConstantCondition,
+    DuplicateSwitchCase,
+    EmptyBranch,
+    NoOpStatement,
+    DeadStore,
+    MissingReturn,
+    NonExhaustiveEnumSwitch,
+    UnforwardedWrapMethod,
 }
 
 impl WarnOn {
     pub fn to_pass(self) -> &'static dyn pass::DiagnosticPass {
         match self {
             Self::UnusedLocals => &pass::UnusedLocals,
+            Self::UnreachableCode => &pass::UnreachableCode,
+            Self::ConstantCondition => &pass::ConstantCondition,
+            Self::DuplicateSwitchCase => &pass::DuplicateSwitchCase,
+            Self::EmptyBranch => &pass::EmptyBranch,
+            Self::NoOpStatement => &pass::NoOpStatement,
+            Self::DeadStore => &pass::DeadStore,
+            Self::MissingReturn => &pass::MissingReturn,
+            Self::NonExhaustiveEnumSwitch => &pass::NonExhaustiveEnumSwitch,
+            Self::UnforwardedWrapMethod => &pass::UnforwardedWrapMethod,
         }
     }
 }
+
+const WARN_ON_VALUES: &str = "unused_locals, unreachable_code, constant_condition, \
+    duplicate_switch_case, empty_branch, no_op_statement, dead_store, missing_return, \
+    non_exhaustive_switch, unforwarded_wrap_method";
 
 impl FromStr for WarnOn {
     type Err = String;
@@ -257,8 +279,17 @@ impl FromStr for WarnOn {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "unused_locals" => Ok(Self::UnusedLocals),
+            "unreachable_code" => Ok(Self::UnreachableCode),
+            "constant_condition" => Ok(Self::ConstantCondition),
+            "duplicate_switch_case" => Ok(Self::DuplicateSwitchCase),
+            "empty_branch" => Ok(Self::EmptyBranch),
+            "no_op_statement" => Ok(Self::NoOpStatement),
+            "dead_store" => Ok(Self::DeadStore),
+            "missing_return" => Ok(Self::MissingReturn),
+            "non_exhaustive_switch" => Ok(Self::NonExhaustiveEnumSwitch),
+            "unforwarded_wrap_method" => Ok(Self::UnforwardedWrapMethod),
             _ => Err(format!(
-                "unknown warning {s:?}; accepted values for -W/--warn-on: unused_locals"
+                "unknown warning {s:?}; accepted values for -W/--warn-on: {WARN_ON_VALUES}"
             )),
         }
     }

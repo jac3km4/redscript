@@ -7,7 +7,10 @@ pub use redscript_community_ast as ast;
 use redscript_community_ast::SourceMap;
 use redscript_compiler_backend::{AssembleError, PoolError, PoolMappings};
 pub use redscript_compiler_backend::{CompilationInputs, TypeFlagRegistry, TypeFlags};
-use redscript_compiler_frontend::pass::{DiagnosticPass, UnusedLocals};
+use redscript_compiler_frontend::pass::{
+    ConstantCondition, DeadStore, DiagnosticPass, DuplicateSwitchCase, MissingReturn,
+    NoOpStatement, NonExhaustiveEnumSwitch, UnforwardedWrapMethod, UnreachableCode, UnusedLocals,
+};
 pub use redscript_compiler_frontend::{
     Aggregate, CompileErrorReporter, Diagnostic, DiagnosticLevel, Enum, Evaluator, Field, FieldId,
     FunctionType, LowerError, LoweredCompilationUnit, LoweredFunction, MethodId, PolyType,
@@ -19,7 +22,17 @@ use redscript_io::byte;
 pub use redscript_io::{SaveError, ScriptBundle, WriteableBundle};
 use thiserror::Error;
 
-const DEFAULT_DIAGNOSTICS: &[&'static dyn DiagnosticPass] = &[&UnusedLocals];
+const DEFAULT_DIAGNOSTICS: &[&'static dyn DiagnosticPass] = &[
+    &UnusedLocals,
+    &UnreachableCode,
+    &ConstantCondition,
+    &DuplicateSwitchCase,
+    &NoOpStatement,
+    &DeadStore,
+    &MissingReturn,
+    &NonExhaustiveEnumSwitch,
+    &UnforwardedWrapMethod,
+];
 
 /// Semantic checking results, without backend mappings or generated output.
 ///

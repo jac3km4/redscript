@@ -79,7 +79,9 @@ fn warning_help_and_parse_errors_list_accepted_values() {
         );
         for text in [
             "unused_locals",
-            "default: none",
+            "unforwarded_wrap_method",
+            "default:",
+            "none",
             "repeatable",
             "pedantic, warning",
             "default: warning",
@@ -93,7 +95,7 @@ fn warning_help_and_parse_errors_list_accepted_values() {
             (
                 "-W",
                 "unused",
-                "accepted values for -W/--warn-on: unused_locals",
+                "accepted values for -W/--warn-on: unused_locals, unreachable_code, constant_condition, duplicate_switch_case, empty_branch, no_op_statement, dead_store, missing_return, non_exhaustive_switch, unforwarded_wrap_method",
             ),
             (
                 "-L",
