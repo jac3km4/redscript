@@ -2,8 +2,8 @@ use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::pass::UnforwardedWrapMethod;
 use redscript_compiler_frontend::{
-    Aggregate, AggregateFlags, CompileErrorReporter, FunctionType, Method, MethodFlags, MethodMap,
-    Symbols, Type, TypeDef, TypeInterner, TypeSchema, infer_from_sources, predef,
+    Aggregate, AggregateFlags, CompileErrorReporter, FieldMap, FunctionType, Method, MethodFlags,
+    MethodMap, Symbols, Type, TypeDef, TypeInterner, TypeSchema, infer_from_sources, predef,
 };
 
 /// Compiles `source` with a synthetic native `HostClass` that declares
@@ -31,10 +31,13 @@ fn run(source: &str) -> Vec<(String, String)> {
             None,
         ),
     );
+    // The `implementations` map type is not re-exported, so its default cannot
+    // be spelled by type here.
+    #[allow(clippy::default_trait_access)]
     let aggregate = Aggregate::new(
         AggregateFlags::default().with_is_native(true),
         None,
-        Default::default(),
+        FieldMap::default(),
         methods,
         Default::default(),
         None,

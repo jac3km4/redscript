@@ -1,7 +1,6 @@
 use redscript_compiler_frontend::pass::UnreachableCode;
 
-#[path = "../common/mod.rs"]
-mod common;
+use crate::common;
 
 #[test]
 fn reports_statement_after_return() {

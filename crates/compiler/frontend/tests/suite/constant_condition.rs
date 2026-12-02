@@ -1,7 +1,6 @@
 use redscript_compiler_frontend::pass::ConstantCondition;
 
-#[path = "../common/mod.rs"]
-mod common;
+use crate::common;
 
 #[test]
 fn reports_always_true_if() {

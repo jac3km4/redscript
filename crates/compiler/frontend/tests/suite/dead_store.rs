@@ -1,7 +1,6 @@
 use redscript_compiler_frontend::pass::DeadStore;
 
-#[path = "../common/mod.rs"]
-mod common;
+use crate::common;
 
 #[test]
 fn reports_overwritten_initializer() {

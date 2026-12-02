@@ -1,7 +1,6 @@
 use redscript_compiler_frontend::pass::NonExhaustiveEnumSwitch;
 
-#[path = "../common/mod.rs"]
-mod common;
+use crate::common;
 
 #[test]
 fn reports_missing_variant() {
