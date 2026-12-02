@@ -376,11 +376,13 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
                     .map(|block| self.lower_scoped_block(&block.stmts, env));
                 let mut branches = Vec::new();
                 for (index, (block, prefix)) in blocks.into_iter().enumerate().rev() {
-                    branches.insert(0, block);
+                    branches.push(block);
                     if let Some(prefix) = prefix {
                         if index == 0 {
                             self.push_prefix(prefix);
                         } else {
+                            // Scanning backwards leaves this run in reverse order.
+                            branches.reverse();
                             let branch = ir::Stmt::If {
                                 branches: mem::take(&mut branches).into(),
                                 default: default.take(),
@@ -390,6 +392,7 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
                         }
                     }
                 }
+                branches.reverse();
                 ir::Stmt::If {
                     branches: branches.into(),
                     default,
