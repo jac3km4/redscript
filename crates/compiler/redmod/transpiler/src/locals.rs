@@ -1,13 +1,12 @@
 //! Conservative declaration placement without moving initializer execution.
 
-use std::collections::BTreeSet;
-
+use hashbrown::HashSet;
 use redscript_compiler_frontend::{Symbols, Type, ir, predef};
 
 use crate::{Result, error};
 
 #[derive(Default)]
-struct Occurrences(BTreeSet<ir::Local>);
+struct Occurrences(HashSet<ir::Local>);
 
 impl<'ctx> ir::Visitor<'ctx> for Occurrences {
     fn visit_local(&mut self, local: ir::Local, _: redscript_community_ast::Span) {
@@ -21,12 +20,12 @@ impl<'ctx> ir::Visitor<'ctx> for Occurrences {
 pub(crate) fn fused_declarations<'ctx>(
     block: &ir::Block<'ctx>,
     symbols: &Symbols<'ctx>,
-) -> Result<BTreeSet<ir::Local>> {
+) -> Result<HashSet<ir::Local>> {
     fn collect<'ctx>(
         block: &ir::Block<'ctx>,
         symbols: &Symbols<'ctx>,
         seen: &mut Occurrences,
-        selected: &mut BTreeSet<ir::Local>,
+        selected: &mut HashSet<ir::Local>,
     ) -> Result<()> {
         use ir::Visitor;
 
@@ -67,7 +66,7 @@ pub(crate) fn fused_declarations<'ctx>(
         Ok(())
     }
 
-    let mut selected = BTreeSet::new();
+    let mut selected = HashSet::new();
     collect(block, symbols, &mut Occurrences::default(), &mut selected)?;
     Ok(selected)
 }
@@ -305,7 +304,7 @@ mod tests {
         ]);
         assert_eq!(
             fused_declarations(&block, &symbols).unwrap(),
-            BTreeSet::from([fresh])
+            HashSet::from([fresh])
         );
         let function = LoweredFunction {
             block,
@@ -324,7 +323,7 @@ mod tests {
             &symbols,
             &signature,
             &symbol_names,
-            &BTreeSet::new(),
+            &HashSet::new(),
             None,
         )
         .unwrap()
@@ -382,7 +381,7 @@ mod tests {
         ]);
         assert_eq!(
             fused_declarations(&block, &symbols).unwrap(),
-            BTreeSet::from([scalar])
+            HashSet::from([scalar])
         );
     }
 }

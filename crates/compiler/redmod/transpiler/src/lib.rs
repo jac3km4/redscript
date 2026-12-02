@@ -23,7 +23,7 @@ pub use target::LiteralError;
 pub mod validate;
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Range;
 
@@ -145,7 +145,7 @@ pub fn transpile<'ctx>(
     let symbol_names = body::reserved_names(symbols);
     // Only selected modules are emitted. Analysis-only source dependencies do
     // not introduce target modules or widen symbol-level @using directives.
-    let mut target_modules = BTreeSet::new();
+    let mut target_modules = HashSet::new();
     for module in modules {
         if let Some(path) = &module.source.path {
             for length in 1..=path.segments.len() {

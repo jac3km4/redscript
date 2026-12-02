@@ -1,11 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
-
+use hashbrown::{HashMap, HashSet};
 use redscript_compiler_frontend::{Symbols, ir};
 
 use crate::target;
 
-pub(crate) fn reserved_names(symbols: &Symbols<'_>) -> BTreeSet<String> {
-    let mut names = BTreeSet::new();
+pub(crate) fn reserved_names(symbols: &Symbols<'_>) -> HashSet<String> {
+    let mut names = HashSet::new();
     for entry in symbols.free_functions() {
         names.extend(entry.name().into_iter().map(str::to_owned));
     }
@@ -33,7 +32,7 @@ pub(super) fn authored_name(name: &str) -> Option<String> {
 
 pub(super) fn contextual_temporary_name(
     local: &ir::LocalInfo<'_>,
-    names: &BTreeMap<ir::Local, String>,
+    names: &HashMap<ir::Local, String>,
 ) -> Option<String> {
     use ir::{TemporaryOwner as Owner, TemporaryPurpose as Purpose};
 

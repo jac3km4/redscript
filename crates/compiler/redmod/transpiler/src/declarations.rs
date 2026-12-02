@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use hashbrown::HashSet;
 use redscript_community_ast::{self as ast, Item, ItemQualifiers as Q, SourceItemDecl, Span};
 use redscript_compiler_frontend::{
     FunctionType, LoweredCompilationUnit, Symbols, Type, TypeSchema, ir, predef,
@@ -16,8 +17,8 @@ pub fn emit<'ctx>(
     module: &TranspileInput<'_, 'ctx>,
     unit: &LoweredCompilationUnit<'ctx>,
     symbols: &Symbols<'ctx>,
-    symbol_names: &BTreeSet<String>,
-    target_modules: &BTreeSet<String>,
+    symbol_names: &HashSet<String>,
+    target_modules: &HashSet<String>,
     plan: &TargetNamePlan,
 ) -> Result<TranspiledModule> {
     let mut emitter = Emitter {
@@ -31,7 +32,7 @@ pub fn emit<'ctx>(
             text: String::new(),
             mappings: Vec::new(),
         },
-        used: BTreeSet::new(),
+        used: HashSet::new(),
         depth: 0,
     };
     if let Some(path) = &module.source.path {
@@ -78,11 +79,11 @@ struct Emitter<'a, 'ctx> {
     module: &'a TranspileInput<'a, 'ctx>,
     unit: &'a LoweredCompilationUnit<'ctx>,
     symbols: &'a Symbols<'ctx>,
-    symbol_names: &'a BTreeSet<String>,
-    target_modules: &'a BTreeSet<String>,
+    symbol_names: &'a HashSet<String>,
+    target_modules: &'a HashSet<String>,
     plan: &'a TargetNamePlan,
     output: TranspiledModule,
-    used: BTreeSet<DeclarationPath>,
+    used: HashSet<DeclarationPath>,
     depth: usize,
 }
 
@@ -364,7 +365,7 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
                         Some(span),
                     ));
                 }
-                let parent_members: BTreeSet<&str> = match resolved {
+                let parent_members: HashSet<&str> = match resolved {
                     R::Method(id) | R::AddedMethod(id) | R::Replacement(id) | R::Wrapper(id, _) => {
                         self.symbols
                             .get_type(id.parent())
@@ -372,7 +373,7 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
                             .map(|agg| agg.fields().iter().map(|f| f.name()).collect())
                             .unwrap_or_default()
                     }
-                    _ => BTreeSet::new(),
+                    _ => HashSet::new(),
                 };
                 let body = body
                     .map(|body| {

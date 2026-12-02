@@ -1,7 +1,6 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
 
-use hashbrown::HashMap;
+use hashbrown::{HashMap, HashSet};
 use redscript_community_ast as ast;
 use redscript_compiler_frontend::{
     FreeFunctionIndex, FunctionType, LoweredFunction, MethodId, Symbols, Type, TypeId, TypeSchema,
@@ -25,13 +24,13 @@ pub(crate) struct Body<'a, 'ctx> {
     pub function: &'a LoweredFunction<'ctx>,
     pub symbols: &'a Symbols<'ctx>,
     pub signature: &'a FunctionType<'ctx>,
-    pub names: BTreeMap<ir::Local, String>,
+    pub names: HashMap<ir::Local, String>,
     pub plan: Option<&'a TargetNamePlan>,
 
     pub wrapper: Option<MethodId<'ctx>>,
     pub(super) result_local: String,
-    pub(super) fused_declarations: BTreeSet<ir::Local>,
-    pub(super) omitted_defaults: BTreeSet<(ir::Local, ast::Span)>,
+    pub(super) fused_declarations: HashSet<ir::Local>,
+    pub(super) omitted_defaults: HashSet<(ir::Local, ast::Span)>,
     pub(super) enum_defaults: RefCell<HashMap<TypeId<'ctx>, Option<&'ctx str>>>,
 }
 
@@ -40,8 +39,8 @@ impl<'a, 'ctx> Body<'a, 'ctx> {
         function: &'a LoweredFunction<'ctx>,
         symbols: &'a Symbols<'ctx>,
         signature: &'a FunctionType<'ctx>,
-        symbol_names: &BTreeSet<String>,
-        parent_members: &BTreeSet<&str>,
+        symbol_names: &HashSet<String>,
+        parent_members: &HashSet<&str>,
         wrapper: Option<MethodId<'ctx>>,
     ) -> Result<Self> {
         if !signature.type_params().is_empty() {
@@ -50,7 +49,7 @@ impl<'a, 'ctx> Body<'a, 'ctx> {
                 Some(function.span),
             ));
         }
-        let mut occupied = BTreeSet::new();
+        let mut occupied = HashSet::new();
         let preferred = |local: &ir::LocalInfo<'ctx>| match local.id {
             ir::Local::Param(i) => signature
                 .params()
@@ -58,14 +57,14 @@ impl<'a, 'ctx> Body<'a, 'ctx> {
                 .map(redscript_compiler_frontend::Param::name),
             _ => local.name,
         };
-        let reserved: BTreeSet<_> = function
+        let reserved: HashSet<_> = function
             .locals
             .iter()
             .filter_map(&preferred)
             .filter(|name| target::ident(name).is_ok())
             .map(str::to_owned)
             .collect();
-        let mut names = BTreeMap::new();
+        let mut names = HashMap::new();
         names.insert(ir::Local::This, "this".to_owned());
         // Allocate authored bindings first so contextual temporary names can use
         // the owner's final hygienic spelling, even when it was allocated later.

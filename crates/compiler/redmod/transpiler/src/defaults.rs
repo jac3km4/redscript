@@ -1,12 +1,12 @@
 //! Elide only first-execution defaults whose values are overwritten before use.
 
-use std::collections::BTreeSet;
+use hashbrown::HashSet;
 
 use redscript_community_ast::Span;
 use redscript_compiler_frontend::ir::{self, Visitor};
 
 #[derive(Default)]
-struct Reads(BTreeSet<ir::Local>);
+struct Reads(HashSet<ir::Local>);
 
 impl<'ctx> Visitor<'ctx> for Reads {
     fn visit_local(&mut self, local: ir::Local, _: redscript_community_ast::Span) {
@@ -16,8 +16,8 @@ impl<'ctx> Visitor<'ctx> for Reads {
 
 #[derive(Default)]
 struct Analysis {
-    overwritten: BTreeSet<ir::Local>,
-    omitted: BTreeSet<(ir::Local, Span)>,
+    overwritten: HashSet<ir::Local>,
+    omitted: HashSet<(ir::Local, Span)>,
 }
 
 /// `first` contains declarations with no earlier occurrence, outside branches and
@@ -25,12 +25,12 @@ struct Analysis {
 /// lifetime or changing a reset observed through an escaped script reference.
 pub(crate) fn omitted_defaults(
     block: &ir::Block<'_>,
-    first: &BTreeSet<ir::Local>,
-) -> BTreeSet<(ir::Local, Span)> {
+    first: &HashSet<ir::Local>,
+) -> HashSet<(ir::Local, Span)> {
     fn collect(
         block: &ir::Block<'_>,
-        first: &mut BTreeSet<ir::Local>,
-        sites: &mut BTreeSet<(ir::Local, Span)>,
+        first: &mut HashSet<ir::Local>,
+        sites: &mut HashSet<(ir::Local, Span)>,
     ) {
         for stmt in &block.stmts {
             match stmt {
@@ -49,7 +49,7 @@ pub(crate) fn omitted_defaults(
             }
         }
     }
-    let mut sites = BTreeSet::new();
+    let mut sites = HashSet::new();
     collect(block, &mut first.clone(), &mut sites);
     if sites.is_empty() {
         return sites;
@@ -57,9 +57,9 @@ pub(crate) fn omitted_defaults(
     let mut analysis = Analysis::default();
     analysis.block(
         block,
-        BTreeSet::new(),
-        &BTreeSet::new(),
-        &BTreeSet::new(),
+        HashSet::new(),
+        &HashSet::new(),
+        &HashSet::new(),
         &sites,
     );
     analysis.omitted
@@ -69,11 +69,11 @@ impl Analysis {
     fn block(
         &mut self,
         block: &ir::Block<'_>,
-        mut live: BTreeSet<ir::Local>,
-        on_break: &BTreeSet<ir::Local>,
-        on_continue: &BTreeSet<ir::Local>,
-        first: &BTreeSet<(ir::Local, Span)>,
-    ) -> BTreeSet<ir::Local> {
+        mut live: HashSet<ir::Local>,
+        on_break: &HashSet<ir::Local>,
+        on_continue: &HashSet<ir::Local>,
+        first: &HashSet<(ir::Local, Span)>,
+    ) -> HashSet<ir::Local> {
         let end = block
             .stmts
             .iter()
@@ -166,7 +166,7 @@ impl Analysis {
                 ir::Stmt::Return(expr, _) => {
                     live = expr
                         .as_ref()
-                        .map_or_else(BTreeSet::new, |expr| Reads::default().with_expr(expr));
+                        .map_or_else(HashSet::new, |expr| Reads::default().with_expr(expr));
                 }
                 ir::Stmt::Break(_) => live = on_break.clone(),
                 ir::Stmt::Continue(_) => live = on_continue.clone(),
@@ -177,7 +177,7 @@ impl Analysis {
 }
 
 impl Reads {
-    fn with_expr(mut self, expr: &ir::Expr<'_>) -> BTreeSet<ir::Local> {
+    fn with_expr(mut self, expr: &ir::Expr<'_>) -> HashSet<ir::Local> {
         self.visit_expr(expr);
         self.0
     }
