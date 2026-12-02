@@ -238,61 +238,53 @@ impl From<&FormatOpts> for FormatArgs {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum WarnOn {
-    UnusedLocals,
-    UnreachableCode,
-    ConstantCondition,
-    DuplicateSwitchCase,
-    EmptyBranch,
-    NoOpStatement,
-    DeadStore,
-    MissingReturn,
-    NonExhaustiveEnumSwitch,
-    UnforwardedWrapMethod,
+/// Declares every `-W/--warn-on` pass from one list, deriving the enum, the
+/// pass lookup, and parsing/name reporting together.
+macro_rules! warn_on_passes {
+    ($($variant:ident => $name:literal => $pass:path),* $(,)?) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        enum WarnOn {
+            $($variant),*
+        }
+
+        impl WarnOn {
+            pub fn to_pass(self) -> &'static dyn pass::DiagnosticPass {
+                match self {
+                    $(Self::$variant => &$pass),*
+                }
+            }
+        }
+
+        /// Accepted `-W/--warn-on` names, in display order.
+        const WARN_ON_NAMES: &[&str] = &[$($name),*];
+
+        impl FromStr for WarnOn {
+            type Err = String;
+
+            fn from_str(s: &str) -> Result<Self, Self::Err> {
+                match s {
+                    $($name => Ok(Self::$variant),)*
+                    _ => Err(format!(
+                        "unknown warning {s:?}; accepted values for -W/--warn-on: {}",
+                        WARN_ON_NAMES.join(", ")
+                    )),
+                }
+            }
+        }
+    };
 }
 
-impl WarnOn {
-    pub fn to_pass(self) -> &'static dyn pass::DiagnosticPass {
-        match self {
-            Self::UnusedLocals => &pass::UnusedLocals,
-            Self::UnreachableCode => &pass::UnreachableCode,
-            Self::ConstantCondition => &pass::ConstantCondition,
-            Self::DuplicateSwitchCase => &pass::DuplicateSwitchCase,
-            Self::EmptyBranch => &pass::EmptyBranch,
-            Self::NoOpStatement => &pass::NoOpStatement,
-            Self::DeadStore => &pass::DeadStore,
-            Self::MissingReturn => &pass::MissingReturn,
-            Self::NonExhaustiveEnumSwitch => &pass::NonExhaustiveEnumSwitch,
-            Self::UnforwardedWrapMethod => &pass::UnforwardedWrapMethod,
-        }
-    }
-}
-
-const WARN_ON_VALUES: &str = "unused_locals, unreachable_code, constant_condition, \
-    duplicate_switch_case, empty_branch, no_op_statement, dead_store, missing_return, \
-    non_exhaustive_switch, unforwarded_wrap_method";
-
-impl FromStr for WarnOn {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "unused_locals" => Ok(Self::UnusedLocals),
-            "unreachable_code" => Ok(Self::UnreachableCode),
-            "constant_condition" => Ok(Self::ConstantCondition),
-            "duplicate_switch_case" => Ok(Self::DuplicateSwitchCase),
-            "empty_branch" => Ok(Self::EmptyBranch),
-            "no_op_statement" => Ok(Self::NoOpStatement),
-            "dead_store" => Ok(Self::DeadStore),
-            "missing_return" => Ok(Self::MissingReturn),
-            "non_exhaustive_switch" => Ok(Self::NonExhaustiveEnumSwitch),
-            "unforwarded_wrap_method" => Ok(Self::UnforwardedWrapMethod),
-            _ => Err(format!(
-                "unknown warning {s:?}; accepted values for -W/--warn-on: {WARN_ON_VALUES}"
-            )),
-        }
-    }
+warn_on_passes! {
+    UnusedLocals => "unused_locals" => pass::UnusedLocals,
+    UnreachableCode => "unreachable_code" => pass::UnreachableCode,
+    ConstantCondition => "constant_condition" => pass::ConstantCondition,
+    DuplicateSwitchCase => "duplicate_switch_case" => pass::DuplicateSwitchCase,
+    EmptyBranch => "empty_branch" => pass::EmptyBranch,
+    NoOpStatement => "no_op_statement" => pass::NoOpStatement,
+    DeadStore => "dead_store" => pass::DeadStore,
+    MissingReturn => "missing_return" => pass::MissingReturn,
+    NonExhaustiveEnumSwitch => "non_exhaustive_switch" => pass::NonExhaustiveEnumSwitch,
+    UnforwardedWrapMethod => "unforwarded_wrap_method" => pass::UnforwardedWrapMethod,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
