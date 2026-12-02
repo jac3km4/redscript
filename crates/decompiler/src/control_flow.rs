@@ -1,5 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
+use hashbrown::HashSet;
 use redscript_io::{CodeIter, Instr, Offset};
 
 use crate::error::Error;
@@ -39,7 +40,7 @@ impl SwitchLayout {
             return Err(Error::UnexpectedEndOfCode);
         };
         let mut next = switch_target(origin, switch.first_case())?;
-        let mut visited = BTreeSet::new();
+        let mut visited = HashSet::new();
         let mut labels = Vec::new();
         let default_label;
         loop {
