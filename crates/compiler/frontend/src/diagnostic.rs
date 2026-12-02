@@ -169,6 +169,11 @@ pub enum Diagnostic<'ctx> {
     DeadStore(Option<&'ctx str>, Span, Option<Span>),
     #[error("not all code paths return a value")]
     MissingReturn(Span),
+    #[error(
+        "this switch does not handle every enum variant; missing: {}",
+        sep_by(.0.iter(), ", ")
+    )]
+    NonExhaustiveEnumSwitch(Box<[&'ctx str]>, Span),
     /// An extension diagnostic with a caller-defined stable code.
     #[error("{0}")]
     Custom(BoxedError<'ctx>, &'static str, DiagnosticLevel, Span),
@@ -195,6 +200,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::NoOpStatement(_)
             | Self::DeadStore(..)
             | Self::MissingReturn(_)
+            | Self::NonExhaustiveEnumSwitch(..)
             | Self::ReplaceMethodConflict(_, _, _, _) => DiagnosticLevel::Warning,
             Self::EmptyBranch(_) => DiagnosticLevel::Pedantic,
             Self::ImportIsPrivate(_, _)
@@ -280,6 +286,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::NoOpStatement(span)
             | Self::DeadStore(_, span, _)
             | Self::MissingReturn(span)
+            | Self::NonExhaustiveEnumSwitch(_, span)
             | Self::Custom(_, _, _, span) => *span,
         }
     }
@@ -350,6 +357,7 @@ impl<'ctx> Diagnostic<'ctx> {
             Self::NoOpStatement(_) => "NO_OP_STATEMENT",
             Self::DeadStore(..) => "DEAD_STORE",
             Self::MissingReturn(_) => "MISSING_RETURN",
+            Self::NonExhaustiveEnumSwitch(..) => "NON_EXHAUSTIVE_SWITCH",
             Self::Custom(_, code, _, _) => code,
         }
     }

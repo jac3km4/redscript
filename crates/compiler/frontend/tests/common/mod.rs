@@ -2,7 +2,8 @@ use redscript_community_ast::{FileId, SourceMap};
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::pass::DiagnosticPass;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, LoweredCompilationUnit, Symbols, TypeInterner, infer_from_sources,
+    CompileErrorReporter, Diagnostic, LoweredCompilationUnit, Symbols, TypeInterner,
+    infer_from_sources,
 };
 
 pub mod ir_shape;
@@ -41,6 +42,43 @@ pub fn pass_diagnostics(
     source: &str,
     passes: &[&'static dyn DiagnosticPass],
 ) -> Vec<(String, String)> {
+    with_reported_passes(path, source, passes, |diagnostics, sources, file| {
+        let source_file = sources.get(file).expect("fixture source is registered");
+        diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.span().file == file)
+            .map(|diagnostic| {
+                (
+                    diagnostic.code().to_owned(),
+                    source_file.span_contents(diagnostic.span()).to_owned(),
+                )
+            })
+            .collect()
+    })
+}
+
+/// Like [`pass_diagnostics`], but returns the rendered message instead of the
+/// source text for each diagnostic.
+pub fn pass_messages(
+    path: &str,
+    source: &str,
+    passes: &[&'static dyn DiagnosticPass],
+) -> Vec<(String, String)> {
+    with_reported_passes(path, source, passes, |diagnostics, _, file| {
+        diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.span().file == file)
+            .map(|diagnostic| (diagnostic.code().to_owned(), diagnostic.to_string()))
+            .collect()
+    })
+}
+
+fn with_reported_passes<R>(
+    path: &str,
+    source: &str,
+    passes: &[&'static dyn DiagnosticPass],
+    map: impl for<'ctx> FnOnce(&[Diagnostic<'ctx>], &SourceMap, FileId) -> R,
+) -> R {
     let sources = SourceMap::new();
     sources.populate_boot_lib();
     let file = sources.push_back(path, source);
@@ -60,16 +98,5 @@ pub fn pass_diagnostics(
 
     let mut reporter = CompileErrorReporter::default();
     unit.run_diagnostics(&symbols, passes, &mut reporter);
-    let source_file = sources.get(file).expect("fixture source is registered");
-    reporter
-        .reported()
-        .iter()
-        .filter(|diagnostic| diagnostic.span().file == file)
-        .map(|diagnostic| {
-            (
-                diagnostic.code().to_owned(),
-                source_file.span_contents(diagnostic.span()).to_owned(),
-            )
-        })
-        .collect()
+    map(reporter.reported(), &sources, file)
 }
