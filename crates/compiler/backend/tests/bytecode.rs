@@ -183,6 +183,91 @@ fn callback_overrides_added_method_and_reentrant_base() {
     assert_eq!(on_base_derived.base_method(), Some(on_base_idx));
 }
 
+#[test]
+fn wrapped_callback_helpers_are_not_callbacks() {
+    // The game invokes every callback on a class that accepts an event, so a
+    // generated `$wrapperN` helper flagged as a callback runs the wrapped body
+    // a second time.
+    let sources = SourceMap::new();
+    sources.populate_boot_lib();
+    sources.push_back(
+        "wrappers.reds",
+        "
+        @wrapMethod(Native)
+        protected cb func OnWrap() -> Bool {
+            return wrappedMethod();
+        }
+
+        @wrapMethod(Native)
+        protected cb func OnWrap() -> Bool {
+            return wrappedMethod();
+        }
+        ",
+    );
+
+    let interner = TypeInterner::default();
+    let mut bundle = ScriptBundle::default();
+    let name = bundle.cnames_mut().add("IScriptable");
+    bundle.define(Class::new(name, Visibility::Public, ClassFlags::default()));
+    let name = bundle.cnames_mut().add("Bool");
+    let bool_t = bundle.define(Type::new(name, TypeKind::Primitive));
+    let name = bundle.cnames_mut().add("Native");
+    let native = bundle.define(Class::new(
+        name,
+        Visibility::Public,
+        ClassFlags::default().with_is_native(true),
+    ));
+    let name = bundle.cnames_mut().add("OnWrap");
+    let method = bundle.define(
+        Function::new(
+            name,
+            Visibility::Protected,
+            FunctionFlags::default().with_is_callback(true),
+        )
+        .with_class(Some(native))
+        .with_return_type(Some(bool_t)),
+    );
+    bundle[native] = bundle[native].clone().with_methods([method]);
+
+    let (symbols, mappings) =
+        CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
+            .unwrap()
+            .into_inner();
+    let mut reporter = CompileErrorReporter::default();
+    let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
+    let diagnostics = reporter.into_reported();
+    assert_eq!(
+        diagnostics.iter().filter(|d| d.is_error()).count(),
+        0,
+        "{}",
+        Diagnostics::from(diagnostics),
+    );
+
+    mappings
+        .into_monomorphizer(&sources)
+        .monomorphize(&unit, &symbols, &mut bundle)
+        .unwrap();
+
+    let methods: Vec<_> = bundle
+        .indexed_definitions()
+        .filter_map(|def| match def {
+            IndexedDefinition::Function(_, func) if bundle[func.name()].starts_with("OnWrap") => {
+                Some((bundle[func.name()].to_string(), func))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(methods.len(), 3);
+    for (name, func) in methods {
+        if name == "OnWrap" {
+            assert!(func.flags().is_callback());
+        } else {
+            assert!(!func.flags().is_callback(), "{name} is a callback");
+            assert_eq!(func.base_method(), None, "{name} has a base method");
+        }
+    }
+}
+
 fn compile(path: &Path, seed: impl FnOnce(&mut ScriptBundle<'_>)) -> String {
     let sources = SourceMap::from_files([path]).unwrap();
     sources.populate_boot_lib();
