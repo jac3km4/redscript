@@ -654,13 +654,11 @@ impl<'ctx> Monomorphizer<'ctx> {
                     .with_is_static(wrapped.flags().is_static())
                     .with_is_timer(wrapped.flags().is_timer())
                     .with_is_final(wrapped.flags().is_final())
-                    .with_is_quest(wrapped.flags().is_quest())
-                    .with_is_callback(wrapped.flags().is_callback() && i == 0);
+                    .with_is_quest(wrapped.flags().is_quest());
 
                 let source = func.block.span().map(|span| self.source_ref(span, bundle));
                 let mut def = PoolFunction::new(cname, wrapped.visibility(), flags)
                     .with_class(wrapped.class())
-                    .with_base_method(wrapped.base_method().filter(|_| i == 0))
                     .with_return_type(wrapped.return_type())
                     .with_source(source);
                 if wrapped.is_const_return()
