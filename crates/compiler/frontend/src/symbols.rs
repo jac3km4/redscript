@@ -125,7 +125,8 @@ impl<'ctx> Symbols<'ctx> {
 
     #[inline]
     pub fn get_type(&self, id: TypeId<'ctx>) -> Option<&TypeDef<'ctx>> {
-        self.types.get(if id.is_size() { &predef::SIZE } else { &id })
+        self.types
+            .get(if id.is_size() { &predef::SIZE } else { &id })
     }
 
     /// The aggregate schema for `id`, if it is a class or struct.
@@ -173,8 +174,7 @@ impl<'ctx> Symbols<'ctx> {
                 .as_aggregate()
                 .is_some_and(|aggregate| aggregate.base().is_none());
             if root_needs_base
-                && let Some(aggregate) =
-                    self[predef::ISERIALIZABLE].schema_mut().as_aggregate_mut()
+                && let Some(aggregate) = self[predef::ISERIALIZABLE].schema_mut().as_aggregate_mut()
             {
                 aggregate.set_base(Some(TypeApp::nullary(predef::ANY_REF)));
             }

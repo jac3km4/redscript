@@ -1,12 +1,11 @@
 use hashbrown::{HashMap, HashSet};
 use identity_hash::BuildIdentityHasher;
 
-use crate::Shared;
 use crate::lower::error::CoalesceError;
-use crate::predef;
 use crate::lower::types::{InferredType, InferredTypeApp, InferredTypeParamVar, PolyType, VarKey};
 use crate::symbols::Symbols;
 use crate::types::{Type, TypeApp, TypeParamVar, Variance};
+use crate::{Shared, predef};
 
 #[derive(Debug)]
 pub struct Simplifier<'sym, 'ctx> {

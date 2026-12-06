@@ -935,10 +935,7 @@ fn static_array_display_uses_var_size_bounds() {
         InferredTypeApp::new(predef::STATIC_ARRAY, [size, element.clone()]).to_string()
     };
 
-    assert_eq!(
-        display(PolyType::nullary(TypeId::size(3))),
-        "[Int32; 3]"
-    );
+    assert_eq!(display(PolyType::nullary(TypeId::size(3))), "[Int32; 3]");
     assert_eq!(
         display(PolyType::with_bounds(
             InferredType::Nothing,

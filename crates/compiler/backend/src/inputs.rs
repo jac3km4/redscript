@@ -469,8 +469,7 @@ where
             let arg = bundle
                 .get_item(element_type)
                 .ok_or_else(|| Error::MissingPoolItem("type argument", element_type.into()))?;
-            let LoadedType { typ, unsupported } =
-                load_type::<T>(arg, bundle, interner, flags)?;
+            let LoadedType { typ, unsupported } = load_type::<T>(arg, bundle, interner, flags)?;
             return Ok(LoadedType {
                 typ: T::from((predef::STATIC_ARRAY, Shared::new([size_arg, typ]))),
                 unsupported,

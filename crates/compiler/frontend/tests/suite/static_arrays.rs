@@ -22,9 +22,8 @@ fn non_resizing_array_intrinsics_accept_fixed_size_arrays() {
         "ArrayCount(a, 2)",
         "ArrayLast(a)",
     ] {
-        let source = format!(
-            "func F(a: [Int32; 3]) -> Int32 {{ let value = {expression}; return 0; }}"
-        );
+        let source =
+            format!("func F(a: [Int32; 3]) -> Int32 {{ let value = {expression}; return 0; }}");
         let codes = diagnostic_codes(&source);
         assert!(codes.is_empty(), "{expression}: {codes:?}");
     }
@@ -60,9 +59,8 @@ fn dynamic_arrays_keep_using_the_general_overload() {
 #[test]
 fn explicit_type_arguments_may_omit_the_trailing_size() {
     for expression in ["ArraySize<Int32>(a)", "ArrayLast<Int32>(a)"] {
-        let source = format!(
-            "func F(a: [Int32; 3]) -> Int32 {{ let value = {expression}; return 0; }}"
-        );
+        let source =
+            format!("func F(a: [Int32; 3]) -> Int32 {{ let value = {expression}; return 0; }}");
         let codes = diagnostic_codes(&source);
         assert!(codes.is_empty(), "{expression}: {codes:?}");
     }

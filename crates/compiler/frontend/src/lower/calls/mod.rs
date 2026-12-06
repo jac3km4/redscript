@@ -1028,9 +1028,7 @@ fn reference_signature_dominates<'ctx>(
                     (left, right, false)
                 }
                 (None, None) => (left.type_(), right.type_(), false),
-                (Some((RefType::Strong, left)), Some((RefType::Weak, right)))
-                    if arg_is_strong =>
-                {
+                (Some((RefType::Strong, left)), Some((RefType::Weak, right))) if arg_is_strong => {
                     (left, right, true)
                 }
                 (None, Some((RefType::Weak, right))) if arg_is_strong => {

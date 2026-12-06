@@ -195,7 +195,7 @@ fn patch_declarations_report_ignored_signature_modifiers() {
     ] {
         let codes = patch_diagnostic_codes(source);
         assert!(
-            codes.iter().any(|code| *code == "IGNORED_PATCH_MODIFIERS"),
+            codes.contains(&"IGNORED_PATCH_MODIFIERS"),
             "{source}: {codes:?}"
         );
     }
@@ -203,10 +203,7 @@ fn patch_declarations_report_ignored_signature_modifiers() {
     let codes = patch_diagnostic_codes(
         "@replaceMethod(NativeTarget)\nfunc Scripted(value: Int32) -> Int32 { return value; }",
     );
-    assert!(
-        !codes.iter().any(|code| *code == "IGNORED_PATCH_MODIFIERS"),
-        "{codes:?}"
-    );
+    assert!(!codes.contains(&"IGNORED_PATCH_MODIFIERS"), "{codes:?}");
 }
 
 fn patch_diagnostic_codes(source: &str) -> Vec<&'static str> {

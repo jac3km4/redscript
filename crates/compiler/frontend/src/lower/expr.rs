@@ -186,7 +186,8 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
                 let cond = self.truth_value(cond, cond_t, env, *cond_span)?;
 
                 let (mut then, then_t) = self.lower_expr_with(then, hint, env)?;
-                let (mut else_, else_t) = self.lower_expr_with(else_, hint.or(Some(&then_t)), env)?;
+                let (mut else_, else_t) =
+                    self.lower_expr_with(else_, hint.or(Some(&then_t)), env)?;
 
                 // A `null` branch follows its sibling: weak only when the other
                 // branch is weak, otherwise strong so the branches join and the
