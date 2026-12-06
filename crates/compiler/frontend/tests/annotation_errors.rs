@@ -50,8 +50,16 @@ fn annotations() {
                     ("INVALID_ANN_USE", DiagnosticLevel::Error, "Existing"),
                 ],
                 "native-method.reds" => &[
-                    ("NATIVE_METHOD_ANN", DiagnosticLevel::Error, "NativeTarget"),
-                    ("NATIVE_METHOD_ANN", DiagnosticLevel::Error, "NativeTarget"),
+                    (
+                        "NATIVE_METHOD_ANN",
+                        DiagnosticLevel::ErrorAllowedAtRuntime,
+                        "NativeTarget",
+                    ),
+                    (
+                        "NATIVE_METHOD_ANN",
+                        DiagnosticLevel::ErrorAllowedAtRuntime,
+                        "NativeTarget",
+                    ),
                 ],
                 "nonconflicting-replacements.reds" => &[],
                 "valid-addition.reds" => {

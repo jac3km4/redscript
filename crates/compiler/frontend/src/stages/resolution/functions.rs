@@ -24,27 +24,35 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         // `@acceptStaticArrays` is only meaningful on an `@intrinsic` (which is
         // itself restricted to the boot library). `@profile` is only consumed
         // by the monomorphizer for functions with bodies, so declarations that
-        // cannot carry one must not swallow it.
+        // cannot carry one must not swallow it. Patch declarations still claim
+        // `@acceptStaticArrays` so the conflict is reported instead of the
+        // annotation being called misplaced.
+        let accepts_static_arrays_context = annotation.is_some();
         let profile_supported = function.body.is_some()
             && !meta.qualifiers.contains(ast::ItemQualifiers::NATIVE)
             && !matches!(annotation, Some(FunctionAnnotation::Intrinsic(_)));
         annotations.reject_unmatched(
             |ann, _| {
-                ann.name == annotation::ACCEPT_STATIC_ARRAYS
+                (accepts_static_arrays_context && ann.name == annotation::ACCEPT_STATIC_ARRAYS)
                     || (profile_supported && ann.name == annotation::PROFILE)
             },
             self.reporter,
         );
 
+        let is_intrinsic = matches!(annotation, Some(FunctionAnnotation::Intrinsic(_)));
         let mut accept_static_arrays = false;
         let mut accept_static_arrays_span = None;
         let mut profile_seen = false;
         for (ann, ann_span) in annotations.into_vec() {
             match ann.name {
                 annotation::ACCEPT_STATIC_ARRAYS => {
-                    if !ann.args.is_empty() {
-                        self.reporter.report(Diagnostic::UnknownAnnotation(
-                            annotation::ACCEPT_STATIC_ARRAYS,
+                    if !is_intrinsic {
+                        // A patch declaration can never generate a variant.
+                        self.reporter
+                            .report(Diagnostic::IncompatibleAnnotations(ann_span));
+                    } else if !ann.args.is_empty() {
+                        self.reporter.report(Diagnostic::InvalidAnnotationUsage(
+                            AnnotationUsage::AcceptStaticArrays,
                             ann_span,
                         ));
                     } else if accept_static_arrays {
@@ -60,8 +68,10 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                 annotation::PROFILE => {
                     let [(ast::Expr::Constant(ast::Constant::String(label)), _)] = &ann.args[..]
                     else {
-                        self.reporter
-                            .report(Diagnostic::UnknownAnnotation(annotation::PROFILE, ann_span));
+                        self.reporter.report(Diagnostic::InvalidAnnotationUsage(
+                            AnnotationUsage::Profile,
+                            ann_span,
+                        ));
                         continue;
                     };
                     if profile_seen {
@@ -76,19 +86,6 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                 }
                 _ => unreachable!(),
             }
-        }
-        if accept_static_arrays
-            && !matches!(annotation, Some(FunctionAnnotation::Intrinsic(_)))
-            && let Some(ann_span) = accept_static_arrays_span
-        {
-            let diagnostic = if annotation.is_some() {
-                // The patch annotation and the static-array variant cannot be
-                // combined, so report the conflict instead of a misplaced use.
-                Diagnostic::IncompatibleAnnotations(ann_span)
-            } else {
-                Diagnostic::UnknownAnnotation(annotation::ACCEPT_STATIC_ARRAYS, ann_span)
-            };
-            self.reporter.report(diagnostic);
         }
 
         let (func_t, type_scope) = self.create_function_env(&function, types);
@@ -256,6 +253,16 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         let static_variant = accept_static_arrays
             .then(|| static_array_variant(&func_t))
             .flatten();
+        if accept_static_arrays
+            && static_variant.is_none()
+            && let Some(ann_span) = accept_static_arrays_span
+        {
+            // The annotation only applies to signatures with an array parameter.
+            self.reporter.report(Diagnostic::UnknownAnnotation(
+                annotation::ACCEPT_STATIC_ARRAYS,
+                ann_span,
+            ));
+        }
         let (free_func, body) = match (function.body, intrinsic, replaced, wrapped) {
             (None, Some(intrinsic), None, None) => {
                 let intrinsic = FreeFunction::new_intrinsic(
@@ -311,6 +318,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                 .report(Diagnostic::UnusedItemQualifiers(qs, name_span));
         }
 
+        let index = index.expect("free functions are registered before lowering");
         self.symbols.set_free_function(index, free_func);
         // `@acceptStaticArrays` duplicates the intrinsic as an overload whose
         // array parameters take a reified length. Fixed-size arrays select this
@@ -373,11 +381,19 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         let mut add_fields = Vec::new();
         let mut properties = Vec::new();
         let mut hint = None;
+        let mut saw_add_field = false;
         for (ann, ann_span) in field_annotations {
-            let ann_name = ann.name;
             match (ann.name, &ann.args[..]) {
                 (annotation::ADD_FIELD, [(ast::Expr::Ident(type_name), type_span)]) => {
-                    add_fields.push((*type_name, *type_span, ann_span));
+                    if saw_add_field {
+                        self.reporter.report(Diagnostic::DuplicateAnnotation(
+                            annotation::ADD_FIELD,
+                            ann_span,
+                        ));
+                    } else {
+                        saw_add_field = true;
+                        add_fields.push((*type_name, *type_span, ann_span));
+                    }
                 }
                 (
                     annotation::RUNTIME_PROPERTY,
@@ -392,26 +408,48 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                             .report(Diagnostic::DuplicateAnnotation(annotation::HINT, ann_span));
                     }
                 }
-                _ => self
-                    .reporter
-                    .report(Diagnostic::UnknownAnnotation(ann_name, ann_span)),
+                (annotation::ADD_FIELD, _) => {
+                    if saw_add_field {
+                        self.reporter.report(Diagnostic::DuplicateAnnotation(
+                            annotation::ADD_FIELD,
+                            ann_span,
+                        ));
+                    } else {
+                        saw_add_field = true;
+                        self.reporter.report(Diagnostic::InvalidAnnotationUsage(
+                            AnnotationUsage::AddField,
+                            ann_span,
+                        ));
+                    }
+                }
+                (annotation::RUNTIME_PROPERTY, _) => {
+                    self.reporter.report(Diagnostic::InvalidAnnotationUsage(
+                        AnnotationUsage::RuntimeProperty,
+                        ann_span,
+                    ));
+                }
+                (annotation::HINT, _) => {
+                    self.reporter.report(Diagnostic::InvalidAnnotationUsage(
+                        AnnotationUsage::Hint,
+                        ann_span,
+                    ));
+                }
+                _ => unreachable!(),
             }
         }
 
         let Some(&(type_name, type_span, _)) = add_fields.first() else {
             reject_unused_qualifiers(meta.qualifiers, name_span, self.reporter);
-            self.reporter.report(Diagnostic::UnexpectedItem(
-                "fields cannot be declared at module scope",
-                name_span,
-            ));
+            // A rejected `@addField` already explains why the field is invalid;
+            // adding the module-scope advice would be misleading and fatal.
+            if !saw_add_field {
+                self.reporter.report(Diagnostic::UnexpectedItem(
+                    "fields cannot be declared at module scope",
+                    name_span,
+                ));
+            }
             return None;
         };
-        for (_, _, ann_span) in add_fields.iter().skip(1) {
-            self.reporter.report(Diagnostic::DuplicateAnnotation(
-                annotation::ADD_FIELD,
-                *ann_span,
-            ));
-        }
 
         let Some((parent_t, agg)) = self.resolve_annotated_aggregate(type_name, types, type_span)
         else {

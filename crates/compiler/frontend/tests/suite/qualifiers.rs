@@ -1,7 +1,7 @@
 use redscript_community_ast::{ItemQualifiers, SourceMap};
 use redscript_compiler_frontend::{
-    Aggregate, Diagnostic, DiagnosticReporter, FunctionType, Method, MethodFlags, Symbols, Type,
-    TypeDef, TypeInterner, TypeSchema, Visibility, infer_from_sources, predef,
+    Aggregate, AnnotationUsage, Diagnostic, DiagnosticReporter, FunctionType, Method, MethodFlags,
+    Symbols, Type, TypeDef, TypeInterner, TypeSchema, Visibility, infer_from_sources, predef,
 };
 
 #[test]
@@ -318,12 +318,12 @@ fn accept_static_arrays_requires_an_intrinsic() {
         "{diagnostics:?}"
     );
 
-    // A lone misplaced annotation must not claim the surrounding annotations
-    // conflict with each other.
+    // A context error is reported even when the arguments are malformed.
     let diagnostics = run_diagnostics("@acceptStaticArrays(1) func Test() {}");
     assert!(
         diagnostics.iter().any(|(code, message)| {
-            code == "INVALID_ANN_USE" && message.contains("`acceptStaticArrays`")
+            code == "INVALID_ANN_USE"
+                && message == "`acceptStaticArrays` is not a valid annotation in this context"
         }),
         "{diagnostics:?}"
     );
@@ -331,14 +331,53 @@ fn accept_static_arrays_requires_an_intrinsic() {
 
 #[test]
 fn accept_static_arrays_with_a_patch_annotation_is_a_conflict() {
-    let diagnostics =
-        run_diagnostics("@acceptStaticArrays() @replaceMethod(Unknown) func Value() {}");
+    for source in [
+        "@acceptStaticArrays() @replaceMethod(Unknown) func Value() {}",
+        "@acceptStaticArrays(1) @replaceMethod(Unknown) func Value() {}",
+    ] {
+        let diagnostics = run_diagnostics(source);
+        assert!(
+            diagnostics.iter().any(|(code, message)| {
+                code == "INVALID_ANN_USE"
+                    && message
+                        == "the annotations on this declaration are incompatible with each other"
+            }),
+            "{source}: {diagnostics:?}"
+        );
+        // The conflict is reported instead of a usage error for the argument.
+        assert!(
+            !diagnostics
+                .iter()
+                .any(|(_, message)| message == &AnnotationUsage::AcceptStaticArrays.to_string()),
+            "{source}: {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
+fn accept_static_arrays_requires_an_array_signature() {
+    let sources = SourceMap::new();
+    sources.push_boot(
+        "boot.reds",
+        "@acceptStaticArrays()
+@intrinsic(IsDefined)
+func Fake(value: AnyRef) -> Bool",
+    );
+    let interner = TypeInterner::default();
+    let mut reporter = DiagnosticReporter::default();
+    infer_from_sources(
+        &sources,
+        Symbols::with_default_types(),
+        &mut reporter,
+        &interner,
+    );
     assert!(
-        diagnostics.iter().any(|(code, message)| {
-            code == "INVALID_ANN_USE"
-                && message == "the annotations on this declaration are incompatible with each other"
-        }),
-        "{diagnostics:?}"
+        reporter.reported().iter().any(|diagnostic| matches!(
+            diagnostic,
+            Diagnostic::UnknownAnnotation("acceptStaticArrays", _)
+        )),
+        "{:?}",
+        reporter.reported(),
     );
 }
 
@@ -358,6 +397,92 @@ fn patch_methods_reject_conversion_intent() {
             "{source}: {diagnostics:?}"
         );
     }
+}
+
+#[test]
+fn malformed_patch_annotations_do_not_become_free_functions() {
+    for source in [
+        "@addMethod(1) func Value() {}",
+        "@replaceMethod() func Value() {}",
+        "@wrapMethod(1) func Value() { wrappedMethod(); }",
+    ] {
+        let diagnostics = run_diagnostics(source);
+        assert_eq!(
+            diagnostics
+                .iter()
+                .filter(|(code, _)| code == "INVALID_ANN_USE")
+                .count(),
+            1,
+            "{source}: {diagnostics:?}"
+        );
+        // A malformed patch must not be lowered as an ordinary free function,
+        // so no unresolved `wrappedMethod` or duplicate symbol can follow.
+        assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:?}");
+    }
+}
+
+#[test]
+fn a_malformed_patch_annotation_still_conflicts_with_a_valid_one() {
+    let diagnostics = run_patch_diagnostics(
+        "@addMethod(1) @replaceMethod(Owner) func Value() {}",
+        MethodFlags::new(),
+    );
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|(code, _)| code == "INVALID_ANN_USE")
+            .count(),
+        2,
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn module_scoped_patches_do_not_define_free_functions() {
+    let diagnostics = run_diagnostics(
+        "module M
+@addMethod(IScriptable) func Added() {}
+func Use() { Added(); }",
+    );
+    // The added method lives on `IScriptable`, so an unqualified call must not
+    // resolve against a leftover module-scoped free-function slot.
+    assert!(
+        diagnostics.iter().any(|(code, _)| code == "UNRESOLVED_REF"),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn malformed_add_field_does_not_report_a_module_scope_error() {
+    let diagnostics = run_diagnostics("@addField(\"Owner\") let value: Int32;");
+    assert!(
+        diagnostics.iter().any(|(code, _)| code == "INVALID_ANN_USE"),
+        "{diagnostics:?}"
+    );
+    // The rejected annotation already explains the failure; the module-scope
+    // advice would be misleading and is a fatal diagnostic.
+    assert!(
+        !diagnostics.iter().any(|(code, _)| code == "UNEXPECTED_ITEM"),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn fields_without_add_field_still_report_a_module_scope_error() {
+    let diagnostics = run_diagnostics("let value: Int32;");
+    assert!(
+        diagnostics.iter().any(|(code, _)| code == "UNEXPECTED_ITEM"),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn a_malformed_add_field_still_conflicts_with_a_valid_one() {
+    let diagnostics = run_diagnostics("@addField(1) @addField(Owner) let value: Int32;");
+    assert!(
+        diagnostics.iter().any(|(code, _)| code == "DUP_ANNOTATION"),
+        "{diagnostics:?}"
+    );
 }
 
 #[test]
@@ -408,6 +533,18 @@ fn hints_require_one_string_argument_and_a_field() {
         "class Invalid { @hint() let value: Int32; }",
         "class Invalid { @hint(1) let value: Int32; }",
         "class Invalid { @hint(\"a\", \"b\") let value: Int32; }",
+    ] {
+        let diagnostics = run_diagnostics(code);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|(code, message)| code == "INVALID_ANN_USE"
+                    && message == &AnnotationUsage::Hint.to_string()),
+            "{code}: {diagnostics:?}",
+        );
+    }
+
+    for code in [
         "@hint(\"text\") class Invalid {}",
         "@hint(\"text\") struct Invalid {}",
         "@hint(\"text\") enum Invalid { A = 0 }",
@@ -415,23 +552,82 @@ fn hints_require_one_string_argument_and_a_field() {
         "@hint(\"text\") import Missing",
         "class Owner { @hint(\"text\") func Invalid() {} }",
     ] {
-        let sources = SourceMap::new();
-        sources.push_back("invalid.reds", code);
-        let interner = TypeInterner::default();
-        let mut reporter = DiagnosticReporter::default();
-        infer_from_sources(
-            &sources,
-            Symbols::with_default_types(),
-            &mut reporter,
-            &interner,
-        );
+        let diagnostics = run_diagnostics(code);
         assert!(
-            reporter
-                .reported()
+            diagnostics
                 .iter()
-                .any(|d| matches!(d, Diagnostic::UnknownAnnotation("hint", _))),
-            "{code}: {:?}",
-            reporter.reported(),
+                .any(|(code, message)| code == "INVALID_ANN_USE"
+                    && message == "`hint` is not a valid annotation in this context"),
+            "{code}: {diagnostics:?}",
         );
     }
+}
+
+#[test]
+fn malformed_annotation_arguments_explain_the_expected_form() {
+    for (source, usage) in [
+        ("@if() func Test() {}", AnnotationUsage::If),
+        ("@if(true, false) func Test() {}", AnnotationUsage::If),
+        (
+            "@wrapMethod(1) func Value() {}",
+            AnnotationUsage::WrapMethod,
+        ),
+        (
+            "@replaceMethod() func Value() {}",
+            AnnotationUsage::ReplaceMethod,
+        ),
+        ("@addMethod(1) func Value() {}", AnnotationUsage::AddMethod),
+        (
+            "@addField(\"Owner\") let value: Int32;",
+            AnnotationUsage::AddField,
+        ),
+        ("@neverRef(1) class Value {}", AnnotationUsage::NeverRef),
+        ("@mixedRef(\"a\") class Value {}", AnnotationUsage::MixedRef),
+        (
+            "@nameImplementation(Foo) class Value {}",
+            AnnotationUsage::NameImplementation,
+        ),
+        (
+            "class Owner { @runtimeProperty(\"onlyOne\") let value: Int32; }",
+            AnnotationUsage::RuntimeProperty,
+        ),
+        ("@profile(1) func Test() {}", AnnotationUsage::Profile),
+        ("@deriveNew(1) class Value {}", AnnotationUsage::DeriveNew),
+        (
+            "@privateConstructor() class Value {}",
+            AnnotationUsage::PrivateConstructor,
+        ),
+    ] {
+        let diagnostics = run_diagnostics(source);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|(code, message)| code == "INVALID_ANN_USE" && message == &usage.to_string()),
+            "{source}: {diagnostics:?}",
+        );
+    }
+}
+
+#[test]
+fn malformed_intrinsic_arguments_are_explained_in_the_boot_library() {
+    // `@intrinsic` outside boot is rejected as a whole item, so the argument
+    // shape is only checked in the compiler-provided boot library.
+    let sources = SourceMap::new();
+    sources.push_boot("boot.reds", "@intrinsic()\nfunc Fake()");
+    let interner = TypeInterner::default();
+    let mut reporter = DiagnosticReporter::default();
+    infer_from_sources(
+        &sources,
+        Symbols::with_default_types(),
+        &mut reporter,
+        &interner,
+    );
+    assert!(
+        reporter.reported().iter().any(|diagnostic| matches!(
+            diagnostic,
+            Diagnostic::InvalidAnnotationUsage(AnnotationUsage::Intrinsic, _)
+        )),
+        "{:?}",
+        reporter.reported(),
+    );
 }

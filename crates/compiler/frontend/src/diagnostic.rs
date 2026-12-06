@@ -53,6 +53,8 @@ pub enum Diagnostic<'ctx> {
     InvalidBaseType(Span),
     #[error("`{0}` is not a valid annotation in this context")]
     UnknownAnnotation(&'ctx str, Span),
+    #[error("{0}")]
+    InvalidAnnotationUsage(AnnotationUsage, Span),
     #[error("imported name `{0}` could not be found")]
     ImportNotFound(&'ctx str, Span),
     #[error("`{0}` is private and cannot be imported")]
@@ -224,7 +226,14 @@ impl<'ctx> Diagnostic<'ctx> {
             Self::ImportIsPrivate(_, _)
             | Self::LessVisibleOverride(..)
             | Self::OverrideConstMismatch { .. }
-            | Self::DuplicateMethodAnnotation(_) => DiagnosticLevel::ErrorAllowedAtRuntime,
+            | Self::DuplicateMethodAnnotation(_)
+            // Annotation checks reject sources that older compilers accepted
+            // (and dropped), so keep them non-fatal for the in-game compiler.
+            | Self::UnknownAnnotation(_, _)
+            | Self::InvalidAnnotationUsage(_, _)
+            | Self::InvalidAnnotationType(_, _)
+            | Self::IncompatibleAnnotations(_)
+            | Self::NativeMethodAnnotation(_, _) => DiagnosticLevel::ErrorAllowedAtRuntime,
             Self::Custom(_, _, level, _) => *level,
             _ => DiagnosticLevel::Error,
         }
@@ -258,6 +267,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::UnexpectedItem(_, span)
             | Self::InvalidBaseType(span)
             | Self::UnknownAnnotation(_, span)
+            | Self::InvalidAnnotationUsage(_, span)
             | Self::ImportNotFound(_, span)
             | Self::ImportIsPrivate(_, span)
             | Self::NameRedefinition(_, span)
@@ -336,6 +346,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::CircularInheritance(_)
             | Self::IncompatibleBaseType(_, _) => "INVALID_BASE",
             Self::UnknownAnnotation(_, _)
+            | Self::InvalidAnnotationUsage(_, _)
             | Self::InvalidAnnotationType(_, _)
             | Self::AnnotatedMethodNotFound(_, _)
             | Self::IncompatibleAnnotations(_)
@@ -474,6 +485,76 @@ pub enum DiagnosticLevel {
     Warning = 1,
     ErrorAllowedAtRuntime = 2,
     Error = 3,
+}
+
+/// Explains the expected form of a known annotation that is used in a valid
+/// context but with malformed arguments.
+///
+/// Annotations recognized by a declaration kind are drained before the
+/// remaining ones are rejected, so a malformed argument must not be reported as
+/// an unknown annotation. Use `TryFrom<&str>` to map an annotation's source
+/// spelling to its variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnnotationUsage {
+    If,
+    WrapMethod,
+    ReplaceMethod,
+    AddMethod,
+    AddField,
+    Intrinsic,
+    AcceptStaticArrays,
+    NeverRef,
+    MixedRef,
+    NameImplementation,
+    RuntimeProperty,
+    Hint,
+    Profile,
+    DeriveNew,
+    PrivateConstructor,
+}
+
+impl fmt::Display for AnnotationUsage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::If => {
+                "`@if` expects a single condition expression, e.g. `@if(ModuleExists(\"Some.Module\"))`"
+            }
+            Self::WrapMethod => {
+                "`@wrapMethod` expects a single target type name, e.g. `@wrapMethod(PlayerPuppet)`"
+            }
+            Self::ReplaceMethod => {
+                "`@replaceMethod` expects a single target type name, e.g. `@replaceMethod(PlayerPuppet)`"
+            }
+            Self::AddMethod => {
+                "`@addMethod` expects a single target type name, e.g. `@addMethod(PlayerPuppet)`"
+            }
+            Self::AddField => {
+                "`@addField` expects a single target type name, e.g. `@addField(PlayerPuppet)`"
+            }
+            Self::Intrinsic => {
+                "`@intrinsic` expects a single intrinsic name, e.g. `@intrinsic(Equals)`"
+            }
+            Self::AcceptStaticArrays => "`@acceptStaticArrays` takes no arguments",
+            Self::NeverRef => "`@neverRef` takes no arguments",
+            Self::MixedRef => "`@mixedRef` takes no arguments",
+            Self::NameImplementation => {
+                "`@nameImplementation` expects a single `Name as Type` mapping, e.g. `@nameImplementation(IntPair as Pair<Int32>)`"
+            }
+            Self::RuntimeProperty => {
+                "`@runtimeProperty` expects two string literal arguments, e.g. `@runtimeProperty(\"key\", \"value\")`"
+            }
+            Self::Hint => {
+                "`@hint` expects a single string literal argument, e.g. `@hint(\"text\")`"
+            }
+            Self::Profile => {
+                "`@profile` expects a single string literal label, e.g. `@profile(\"MyLabel\")`"
+            }
+            Self::DeriveNew => "`@deriveNew` takes no arguments",
+            Self::PrivateConstructor => {
+                "`@privateConstructor` expects a single string literal message, e.g. `@privateConstructor(\"use Factory.Create()\")`"
+            }
+        })
+    }
 }
 
 impl<'ctx> From<LowerError<'ctx>> for Diagnostic<'ctx> {
@@ -740,6 +821,10 @@ mod tests {
             (
                 Diagnostic::ImportNotFound("Example", span),
                 "UNRESOLVED_IMPORT",
+            ),
+            (
+                Diagnostic::InvalidAnnotationUsage(AnnotationUsage::Hint, span),
+                "INVALID_ANN_USE",
             ),
         ] {
             assert_eq!(diagnostic.code(), code);

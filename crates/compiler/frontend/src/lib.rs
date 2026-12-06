@@ -15,7 +15,7 @@ mod visitor;
 
 pub use arguments::absent_argument;
 pub use cte::Evaluator;
-pub use diagnostic::{Diagnostic, DiagnosticLevel, Reporter, UnknownSource, pass};
+pub use diagnostic::{AnnotationUsage, Diagnostic, DiagnosticLevel, Reporter, UnknownSource, pass};
 pub use lower::{
     ArrayPrefixInfo, CoalesceError, Error as LowerError, PolyType, SemanticPolicy, TypeError,
     TypeRef,

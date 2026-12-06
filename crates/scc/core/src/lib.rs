@@ -304,8 +304,10 @@ fn prepare_input_cache(settings: &SccSettings, ts_file: &mut fs::File) -> anyhow
     }
 }
 
+/// `ErrorAllowedAtRuntime` diagnostics do not abort in-game compilation, but
+/// they should still reach the log instead of silently disappearing.
 fn diagnostic_filter(dia: &Diagnostic<'_>) -> bool {
-    dia.level() == DiagnosticLevel::Error || dia.level() == DiagnosticLevel::Warning
+    dia.level() >= DiagnosticLevel::Warning
 }
 
 #[cfg(test)]
@@ -338,5 +340,16 @@ mod tests {
             .expect("I/O cause is preserved");
         assert_eq!(cause.kind(), io::ErrorKind::NotFound);
         assert!(format!("{error:#}").contains(&cause.to_string()));
+    }
+
+    #[test]
+    fn runtime_tolerated_diagnostics_are_still_dumped() {
+        let span =
+            redscript_compiler_api::ast::Span::new(0, 1, redscript_compiler_api::ast::FileId::BOOT);
+        assert!(diagnostic_filter(&Diagnostic::MissingReturn(span)));
+        assert!(diagnostic_filter(&Diagnostic::ImportIsPrivate(
+            "name", span
+        )));
+        assert!(!diagnostic_filter(&Diagnostic::EmptyBranch(span)));
     }
 }

@@ -15,9 +15,9 @@ use crate::stages::provenance::{DeclarationPath, ResolvedDeclaration};
 use crate::symbols::Visibility;
 use crate::utils::ScopedMap;
 use crate::{
-    Aggregate, AggregateFlags, Diagnostic, Field, FieldFlags, FieldId, FieldMap, FunctionType,
-    Method, MethodFlags, MethodId, MethodMap, QualifiedName, RefType, Type, TypeApp, TypeDef,
-    TypeId, TypeSchema, Variance, predef,
+    Aggregate, AggregateFlags, AnnotationUsage, Diagnostic, Field, FieldFlags, FieldId, FieldMap,
+    FunctionType, Method, MethodFlags, MethodId, MethodMap, QualifiedName, RefType, Type, TypeApp,
+    TypeDef, TypeId, TypeSchema, Variance, predef,
 };
 
 impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
@@ -75,7 +75,6 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         );
         let header_annotations = meta.annotations.into_vec();
         for (mut ann, ann_span) in header_annotations {
-            let ann_name = ann.name;
             match (ann.name, &mut ann.args[..]) {
                 (
                     annotation::NAME_IMPLEMENTATION,
@@ -137,10 +136,22 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                         private_constructor_hint = Some(mem::take(msg));
                     }
                 }
-                _ => {
-                    self.reporter
-                        .report(Diagnostic::UnknownAnnotation(ann_name, ann_span));
+                (annotation::DERIVE_NEW, _) => self.reporter.report(
+                    Diagnostic::InvalidAnnotationUsage(AnnotationUsage::DeriveNew, ann_span),
+                ),
+                (annotation::NAME_IMPLEMENTATION, _) => {
+                    self.reporter.report(Diagnostic::InvalidAnnotationUsage(
+                        AnnotationUsage::NameImplementation,
+                        ann_span,
+                    ));
                 }
+                (annotation::PRIVATE_CONSTRUCTOR, _) => {
+                    self.reporter.report(Diagnostic::InvalidAnnotationUsage(
+                        AnnotationUsage::PrivateConstructor,
+                        ann_span,
+                    ));
+                }
+                _ => unreachable!(),
             }
         }
 
@@ -189,8 +200,8 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                         let [(ast::Expr::Constant(ast::Constant::String(label)), _)] =
                             &ann.args[..]
                         else {
-                            self.reporter.report(Diagnostic::UnknownAnnotation(
-                                annotation::PROFILE,
+                            self.reporter.report(Diagnostic::InvalidAnnotationUsage(
+                                AnnotationUsage::Profile,
                                 ann_span,
                             ));
                             continue;
@@ -274,7 +285,6 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     let mut properties = Vec::new();
                     let mut hint = None;
                     for (ann, ann_span) in field_annotations {
-                        let ann_name = ann.name;
                         match (ann.name, &ann.args[..]) {
                             (
                                 annotation::RUNTIME_PROPERTY,
@@ -294,9 +304,19 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                                     ));
                                 }
                             }
-                            _ => self
-                                .reporter
-                                .report(Diagnostic::UnknownAnnotation(ann_name, ann_span)),
+                            (annotation::RUNTIME_PROPERTY, _) => {
+                                self.reporter.report(Diagnostic::InvalidAnnotationUsage(
+                                    AnnotationUsage::RuntimeProperty,
+                                    ann_span,
+                                ));
+                            }
+                            (annotation::HINT, _) => {
+                                self.reporter.report(Diagnostic::InvalidAnnotationUsage(
+                                    AnnotationUsage::Hint,
+                                    ann_span,
+                                ));
+                            }
+                            _ => unreachable!(),
                         }
                     }
 

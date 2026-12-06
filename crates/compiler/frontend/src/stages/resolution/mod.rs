@@ -16,10 +16,10 @@ use crate::modules::{Export, ImportError, ModuleMap};
 use crate::symbols::{FreeFunctionIndexes, FunctionEntry, Visibility};
 use crate::utils::{Lazy, ScopedMap};
 use crate::{
-    Aggregate, AggregateFlags, Diagnostic, DiagnosticReporter, Enum, Field, FieldId, FreeFunction,
-    FreeFunctionFlags, FreeFunctionIndex, FunctionType, IndexMap, LowerError, Method, MethodId,
-    Param, ParamFlags, QualifiedName, Shared, Symbols, Type, TypeDef, TypeId, TypeInterner,
-    TypeParamVar, TypeRef, TypeSchema, TypeScope, ir, predef,
+    Aggregate, AggregateFlags, AnnotationUsage, Diagnostic, DiagnosticReporter, Enum, Field,
+    FieldId, FreeFunction, FreeFunctionFlags, FreeFunctionIndex, FunctionType, IndexMap,
+    LowerError, Method, MethodId, Param, ParamFlags, QualifiedName, Shared, Symbols, Type, TypeDef,
+    TypeId, TypeInterner, TypeParamVar, TypeRef, TypeSchema, TypeScope, ir, predef,
 };
 
 mod aggregate;
@@ -171,8 +171,10 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                         for (ann, ann_span) in reference_annotations {
                             let ann_name = ann.name;
                             if !ann.args.is_empty() {
+                                let usage = AnnotationUsage::try_from(ann_name)
+                                    .expect("only reference annotations reach this branch");
                                 self.reporter
-                                    .report(Diagnostic::UnknownAnnotation(ann_name, ann_span));
+                                    .report(Diagnostic::InvalidAnnotationUsage(usage, ann_span));
                                 continue;
                             }
                             match ann_name {
@@ -240,11 +242,11 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     }
                     let (name, name_span) = function.name;
                     let path = QualifiedName::from_base_and_name(path_root, name);
-                    let index = self
-                        .symbols
-                        .add_free_function(path.clone(), FreeFunction::default());
 
                     let mut annotation: Option<FunctionAnnotation<'_>> = None;
+                    // Any patch or intrinsic annotation, even a malformed one,
+                    // disqualifies the declaration from being a free function.
+                    let mut seen_annotation = false;
                     let patch_annotations = item_meta
                         .annotations
                         .extract_if(|ann, _| {
@@ -258,11 +260,13 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                         })
                         .collect::<Vec<_>>();
                     for (ann, ann_span) in patch_annotations {
+                        if seen_annotation {
+                            self.reporter
+                                .report(Diagnostic::IncompatibleAnnotations(ann_span));
+                            continue;
+                        }
+                        seen_annotation = true;
                         match (ann.name, &ann.args[..]) {
-                            (_, _) if annotation.is_some() => {
-                                self.reporter
-                                    .report(Diagnostic::IncompatibleAnnotations(ann_span));
-                            }
                             (annotation::INTRINSIC, &[(ast::Expr::Ident(name), span)]) => {
                                 let intrinsic = ir::Intrinsic::try_from(name).map_err(|name| {
                                     Diagnostic::UnknownIntrinsic(name.into(), span)
@@ -282,19 +286,40 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                                 annotation = Some(FunctionAnnotation::Wrap((name, span)));
                             }
                             _ => {
+                                let usage = AnnotationUsage::try_from(ann.name)
+                                    .expect("only patch annotations reach this branch");
                                 self.reporter
-                                    .report(Diagnostic::UnknownAnnotation(ann.name, ann_span));
+                                    .report(Diagnostic::InvalidAnnotationUsage(usage, ann_span));
                             }
                         }
                     }
 
-                    if matches!(annotation, None | Some(FunctionAnnotation::Intrinsic(_))) {
+                    // The annotation was malformed and did not select a target,
+                    // so keep the declaration out of `Symbols` and lowering.
+                    if seen_annotation && annotation.is_none() {
+                        item_meta.annotations.reject_remaining(self.reporter);
+                        reject_unused_qualifiers(item_meta.qualifiers, name_span, self.reporter);
+                        continue;
+                    }
+
+                    // Only declarations that become free functions need a
+                    // `FreeFunction` slot; method patches reuse the target.
+                    let index = if matches!(
+                        annotation,
+                        None | Some(FunctionAnnotation::Intrinsic(_))
+                    ) {
+                        let index = self
+                            .symbols
+                            .add_free_function(path.clone(), FreeFunction::default());
                         let res = self
                             .module_map
                             .add_function(path, index, is_public)
                             .map_err(|_| Diagnostic::NameRedefinition(name, name_span));
                         self.reporter.unwrap_err(res);
-                    }
+                        Some(index)
+                    } else {
+                        None
+                    };
 
                     functions.push(ParsedFunction {
                         index,
@@ -413,12 +438,10 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     }
 
                     for entry in &module.functions {
-                        let (name, _) = entry.function.name;
-                        func_scope
-                            .top_mut()
-                            .entry(name)
-                            .or_default()
-                            .push(entry.index);
+                        if let Some(index) = entry.index {
+                            let (name, _) = entry.function.name;
+                            func_scope.top_mut().entry(name).or_default().push(index);
+                        }
                     }
                 }
             }
@@ -561,10 +584,19 @@ fn process_conditionals<'ctx>(
 ) -> bool {
     let mut include = true;
 
-    annotations.retain(|(ann, _)| match (ann.name, &*ann.args) {
+    annotations.retain(|(ann, span)| match (ann.name, &*ann.args) {
         (annotation::IF, [arg]) => {
             let result = reporter.unwrap_err(evaluator.eval(arg));
             include = include && !matches!(result, Some(cte::Value::Bool(false)));
+            false
+        }
+        (annotation::IF, _) => {
+            reporter.report(Diagnostic::InvalidAnnotationUsage(
+                AnnotationUsage::If,
+                *span,
+            ));
+            // Consume the malformed annotation so it is not also reported as
+            // unknown; the declaration itself keeps being checked.
             false
         }
         _ => true,
@@ -621,7 +653,9 @@ struct ParsedAggregate<'ctx> {
 
 #[derive(Debug)]
 struct ParsedFunction<'ctx> {
-    index: FreeFunctionIndex,
+    /// Free-function slot, allocated only for declarations that become free
+    /// functions. Method patches never populate one.
+    index: Option<FreeFunctionIndex>,
     file: ast::FileId,
     path: DeclarationPath,
     meta: ParsedMeta<'ctx>,
