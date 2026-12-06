@@ -297,12 +297,17 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                 Some((base_t, *span))
             })
             .and_then(|(base_t, span)| {
-                if let Type::Data(type_app) = base_t {
-                    Some(type_app)
-                } else {
+                let Type::Data(type_app) = base_t else {
                     self.reporter.report(Diagnostic::InvalidBaseType(span));
-                    None
+                    return None;
+                };
+                if self.symbols.is_synthetic_type(type_app.id()) {
+                    // Synthetic roots have no engine representation; deriving
+                    // from one directly would emit a class without a base.
+                    self.reporter.report(Diagnostic::InvalidBaseType(span));
+                    return None;
                 }
+                Some(type_app)
             })
             .or_else(|| {
                 (is_struct.not() && id != predef::ISCRIPTABLE && id != predef::ISERIALIZABLE)

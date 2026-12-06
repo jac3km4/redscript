@@ -489,6 +489,7 @@ pub mod predef {
         VARIANT => "Variant",
         ISCRIPTABLE => "IScriptable",
         ISERIALIZABLE => "ISerializable",
+        ANY_REF => "AnyRef",
 
         VOID => "Void",
         NOTHING => "Nothing",

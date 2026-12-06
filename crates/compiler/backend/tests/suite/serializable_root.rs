@@ -9,17 +9,14 @@ use redscript_io::{
     Type as PoolType, TypeKind, Visibility,
 };
 
-fn assert_is_defined_parameter<'ctx>(
-    symbols: &Symbols<'ctx>,
-    root: redscript_compiler_frontend::TypeId<'ctx>,
-) {
+fn assert_is_defined_parameter<'ctx>(symbols: &Symbols<'ctx>) {
     let mut found = false;
     for entry in symbols.free_functions() {
         match entry.func().intrinsic() {
             Some(ir::Intrinsic::IsDefined) => {
                 assert_eq!(
                     entry.func().type_().params()[0].type_(),
-                    &Type::nullary(root),
+                    &Type::nullary(predef::ANY_REF),
                 );
                 found = true;
             }
@@ -36,7 +33,7 @@ fn assert_is_defined_parameter<'ctx>(
 }
 
 #[test]
-fn is_defined_keeps_scriptable_without_serializable() {
+fn is_defined_accepts_any_ref_without_serializable() {
     let sources = SourceMap::new();
     sources.populate_boot_lib();
     sources.push_back(
@@ -52,15 +49,17 @@ fn is_defined_keeps_scriptable_without_serializable() {
         &interner,
     );
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
-    assert_is_defined_parameter(&symbols, predef::ISCRIPTABLE);
+    assert_is_defined_parameter(&symbols);
 }
 
 fn assert_root(symbols: &Symbols<'_>) {
-    assert!(
+    assert_eq!(
         symbols[predef::ISERIALIZABLE]
             .schema()
             .base_type()
-            .is_none()
+            .unwrap()
+            .id(),
+        predef::ANY_REF,
     );
     assert_eq!(
         symbols[predef::ISCRIPTABLE]
@@ -69,6 +68,12 @@ fn assert_root(symbols: &Symbols<'_>) {
             .unwrap()
             .id(),
         predef::ISERIALIZABLE,
+    );
+    assert!(
+        symbols[predef::ANY_REF]
+            .schema()
+            .base_type()
+            .is_none()
     );
 }
 
@@ -412,16 +417,14 @@ fn roots_can_be_split_between_source_and_binary() {
         let (_, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
         assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
         assert_root(&symbols);
-        assert_is_defined_parameter(&symbols, predef::ISERIALIZABLE);
+        assert_is_defined_parameter(&symbols);
     }
 }
 
 #[test]
-fn boot_intrinsics_follow_roots_linked_while_loading_a_binary() {
-    // Both roots come from the bundle, so `CompilationInputs::load` links
-    // `IScriptable -> ISerializable` before the boot library is resolved and
-    // adds `IsDefined(a: IScriptable)`. The later resolution pass must still
-    // adapt that intrinsic to the engine root.
+fn boot_intrinsics_use_any_ref_regardless_of_binary_roots() {
+    // Boot's `IsDefined` is declared over `AnyRef`, so linking roots while
+    // loading a binary does not require rewriting the intrinsic signature.
     let mut bundle = ScriptBundle::default();
     for name in ["ISerializable", "IScriptable"] {
         let name = bundle.cnames_mut().add(name);
@@ -443,5 +446,5 @@ fn boot_intrinsics_follow_roots_linked_while_loading_a_binary() {
     let (_, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
     assert_root(&symbols);
-    assert_is_defined_parameter(&symbols, predef::ISERIALIZABLE);
+    assert_is_defined_parameter(&symbols);
 }

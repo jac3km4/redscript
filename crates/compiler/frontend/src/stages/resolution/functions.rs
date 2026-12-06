@@ -420,6 +420,13 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                 .report(Diagnostic::InvalidAnnotationType(cls_name, cls_span));
             return None;
         };
+        // Synthetic roots are compiler-provided and have no engine
+        // representation, so they cannot carry added fields or methods.
+        if self.symbols.is_synthetic_type(id) {
+            self.reporter
+                .report(Diagnostic::InvalidAnnotationType(cls_name, cls_span));
+            return None;
+        }
         Some(id)
     }
 

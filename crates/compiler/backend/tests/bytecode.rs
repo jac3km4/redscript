@@ -728,3 +728,65 @@ impl<'a> Indices<'a> {
         )
     }
 }
+
+fn monomorphize(sources: &SourceMap, path: &Path) -> ScriptBundle<'static> {
+    let interner = TypeInterner::default();
+    let mut bundle = ScriptBundle::default();
+    let name = bundle.cnames_mut().add("IScriptable");
+    bundle.define(Class::new(name, Visibility::Public, ClassFlags::default()));
+
+    let (symbols, mappings) =
+        CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
+            .unwrap()
+            .into_inner();
+    let mut reporter = CompileErrorReporter::default();
+    let (unit, symbols) = infer_from_sources(sources, symbols, &mut reporter, &interner);
+    let diagnostics = reporter.into_reported();
+    assert_eq!(
+        diagnostics.iter().filter(|d| d.is_error()).count(),
+        0,
+        "{}: {}",
+        Diagnostics::from(diagnostics),
+        path.display()
+    );
+
+    mappings
+        .into_monomorphizer(sources)
+        .monomorphize(&unit, &symbols, &mut bundle)
+        .unwrap();
+    bundle.into_owned()
+}
+
+fn bundle_function<'a>(bundle: &'a ScriptBundle<'static>, name: &str) -> &'a Function<'static> {
+    bundle
+        .indexed_definitions()
+        .find_map(|def| match def {
+            IndexedDefinition::Function(_, func)
+                if bundle[func.name()].split(';').next() == Some(name) =>
+            {
+                Some(func)
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("missing function {name}"))
+}
+
+#[test]
+fn any_ref_materializes_to_the_engine_root_in_bundles() {
+    let sources = SourceMap::new();
+    sources.populate_boot_lib();
+    sources.push_back(
+        "any-ref.reds",
+        "
+        func Local() -> IScriptable { let x = null; return x; }
+        func Array() { let values = [null]; }
+        func Variant() -> Variant { return ToVariant(null); }
+        ",
+    );
+    let bundle = monomorphize(&sources, Path::new("any-ref.reds"));
+    for def in bundle.definitions() {
+        let name = &*bundle[def.name()];
+        assert_ne!(name, "AnyRef", "synthetic AnyRef leaked into the bundle");
+        assert_ne!(name, "ref:AnyRef", "synthetic AnyRef leaked into the bundle");
+    }
+}

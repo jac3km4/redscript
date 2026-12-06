@@ -42,6 +42,15 @@ pub(crate) fn typ_planned<'ctx>(
     let def = symbols
         .get_type(id)
         .ok_or_else(|| error("missing resolved type", None))?;
+    if symbols.is_synthetic_type(id) {
+        // Synthetic roots have no engine representation, so emit the concrete
+        // root the backend materializes them to instead.
+        let root = symbols.root_class();
+        return match plan {
+            Some(plan) => plan.type_name(root),
+            None => ident(&root.simple_name()).map(str::to_owned),
+        };
+    }
     if id.is_fn() {
         return Err(error(
             "function values are not supported; call a named function directly",

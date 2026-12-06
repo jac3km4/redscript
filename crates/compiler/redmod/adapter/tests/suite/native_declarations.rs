@@ -31,7 +31,16 @@ fn imported_scriptable_root_with_boot_dependencies_terminates() {
             "class Community {}",
             |_, symbols, interner| {
                 let root = interner.intern("IScriptable");
-                assert!(symbols[root].schema().base_type().is_none());
+                assert_eq!(
+                    symbols[root].schema().base_type().unwrap().id(),
+                    interner.intern("AnyRef")
+                );
+                assert!(
+                    symbols[interner.intern("AnyRef")]
+                        .schema()
+                        .base_type()
+                        .is_none()
+                );
                 assert!(
                     symbols[root]
                         .schema()

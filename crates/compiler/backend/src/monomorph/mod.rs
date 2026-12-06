@@ -355,6 +355,14 @@ impl<'ctx> Monomorphizer<'ctx> {
         symbols: &Symbols<'ctx>,
         bundle: &mut ScriptBundle<'ctx>,
     ) -> PoolClassIndex {
+        // Synthetic roots have no engine representation. Coalescing replaces
+        // them before emission, but guard here so a stray mention cannot be
+        // materialized as a class the lowered unit does not declare.
+        if symbols.is_synthetic_type(typ.id()) {
+            let root = MonoType::nullary(symbols.root_class());
+            return self.class(&root, symbols, bundle);
+        }
+
         let mut types: SmallVec<[_; 1]> = smallvec![];
         let mut current = Cow::Borrowed(typ);
 
@@ -364,11 +372,11 @@ impl<'ctx> Monomorphizer<'ctx> {
                 break class.index();
             }
             match current.instantiate_base(symbols) {
-                Some(next) => {
+                Some(next) if !symbols.is_synthetic_type(next.id()) => {
                     types.push(current);
                     current = Cow::Owned(next);
                 }
-                None => break self.add_class_to_pool(current.into_owned(), None, symbols, bundle),
+                _ => break self.add_class_to_pool(current.into_owned(), None, symbols, bundle),
             }
         };
 
@@ -417,6 +425,13 @@ impl<'ctx> Monomorphizer<'ctx> {
                 .cnames_mut()
                 .add(MangledType::new(typ, symbols).to_string());
             bundle.define(PoolType::new(cname, pool_type))
+        }
+
+        // Synthetic roots have no engine representation. Coalescing rewrites
+        // them, but never let a stray mention define a pool type without a class.
+        if symbols.is_synthetic_type(typ.id()) {
+            let root = MonoType::nullary(symbols.root_class());
+            return self.type_(&root, symbols, bundle);
         }
 
         let schema = symbols[typ.id()].schema();

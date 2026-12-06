@@ -173,32 +173,6 @@ impl<'ctx> FreeFunction<'ctx> {
         }
     }
 
-    /// Whether this intrinsic still has a parameter explicitly typed
-    /// `IScriptable`, i.e. whether [`Self::use_serializable_root`] would change
-    /// its signature.
-    pub(super) fn needs_serializable_root(&self) -> bool {
-        self.intrinsic.is_some()
-            && self
-                .type_
-                .params
-                .iter()
-                .any(|param| param.typ == Type::nullary(predef::ISCRIPTABLE))
-    }
-
-    /// Point explicitly `IScriptable`-typed intrinsic parameters at the engine
-    /// root. Only the boot library can declare `@intrinsic`, so these signatures
-    /// are always compiler-owned.
-    pub(super) fn use_serializable_root(&mut self) {
-        if self.intrinsic.is_none() {
-            return;
-        }
-        for param in &mut self.type_.params {
-            if param.typ == Type::nullary(predef::ISCRIPTABLE) {
-                param.typ = Type::nullary(predef::ISERIALIZABLE);
-            }
-        }
-    }
-
     pub fn new_wrap_target(
         type_: FunctionType<'ctx>,
         target: MethodId<'ctx>,

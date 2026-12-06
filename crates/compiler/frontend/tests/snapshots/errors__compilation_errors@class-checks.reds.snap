@@ -141,18 +141,6 @@ note: previous implementation is here
 28 |   func Method(x: String) {}
    |        ^^^^^^
 
-warning[FINAL_FN_OVERRIDE]: this method overrides the final method `FinalMethod`
- --> tests/data/class-checks.reds:34:14
-   |
-34 |   final func FinalMethod(a: Int32) {}
-   |              ^^^^^^^^^^^
-
-note: overridden final method is declared here
- --> tests/data/class-checks.reds:8:14
-  |
-8 |   final func FinalMethod(a: A) {}
-  |              ^^^^^^^^^^^
-
 error[MISSING_IMPL]: this class is missing required method implementations:
   func UnimplementedMethod(a: Int32) -> Void
  --> tests/data/class-checks.reds:13:7
@@ -166,6 +154,18 @@ error[MISSING_IMPL]: this class is missing required method implementations:
    |
 37 | class ClassWithInvalidTypeArgCounts extends AbstractClass<Int32, Int32> {
    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning[FINAL_FN_OVERRIDE]: this method overrides the final method `FinalMethod`
+ --> tests/data/class-checks.reds:34:14
+   |
+34 |   final func FinalMethod(a: Int32) {}
+   |              ^^^^^^^^^^^
+
+note: overridden final method is declared here
+ --> tests/data/class-checks.reds:8:14
+  |
+8 |   final func FinalMethod(a: A) {}
+  |              ^^^^^^^^^^^
 
 warning[CALLING_BASE_STATIC_METHOD]: static method `StaticMethod` is declared on `AbstractClass`; qualify the call with `AbstractClass.StaticMethod(...)` instead of its subclass
  --> tests/data/class-checks.reds:93:3

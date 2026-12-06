@@ -1107,3 +1107,12 @@ fn non_side_effectful_arrays_transpile_without_order_errors() {
     assert!(output.contains("b.Take(arrayLiteral);"), "{output}");
     assert!(output.contains("Use(x, arrayLiteral_2);"), "{output}");
 }
+
+#[test]
+fn synthetic_any_ref_materializes_to_the_engine_root() {
+    // `AnyRef` has no engine representation, so a declared signature must name
+    // the concrete root the backend emits instead.
+    let output = convert("func Echo(value: AnyRef) -> AnyRef { return value; }");
+    assert!(!output.contains("AnyRef"), "{output}");
+    assert!(output.contains("IScriptable"), "{output}");
+}

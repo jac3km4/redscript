@@ -204,7 +204,7 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
 
             ast::Expr::Null => {
                 let typ =
-                    PolyType::with_bounds(Type::Nothing, Some(Type::nullary(predef::ISCRIPTABLE)));
+                    PolyType::with_bounds(Type::Nothing, Some(Type::nullary(predef::ANY_REF)));
                 let is_weak = hint
                     .and_then(|typ| typ.ref_type(self.symbols))
                     .is_some_and(|ref_t| ref_t == RefType::Weak);

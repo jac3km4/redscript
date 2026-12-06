@@ -19,7 +19,7 @@ fn bounded(test: impl FnOnce() + Send + 'static) {
 }
 
 #[test]
-fn root_has_no_implicit_base_and_ordinary_classes_still_do() {
+fn any_ref_roots_the_hierarchy_and_ordinary_classes_derive_from_scriptable() {
     bounded(|| {
         for root in ["class IScriptable {}", "native class IScriptable {}"] {
             let sources = SourceMap::new();
@@ -36,7 +36,16 @@ fn root_has_no_implicit_base_and_ordinary_classes_still_do() {
             );
             assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
             let root = interner.intern("IScriptable");
-            assert!(symbols[root].schema().base_type().is_none());
+            assert_eq!(
+                symbols[root].schema().base_type().unwrap().id(),
+                interner.intern("AnyRef")
+            );
+            assert!(
+                symbols[interner.intern("AnyRef")]
+                    .schema()
+                    .base_type()
+                    .is_none()
+            );
             for name in ["Child", "Function0", "Function8"] {
                 assert_eq!(
                     symbols[interner.intern(name)]
@@ -90,7 +99,7 @@ fn serializable_is_the_optional_global_root() {
                 symbols[interner.intern("ISerializable")]
                     .schema()
                     .base_type()
-                    .is_none()
+                    .is_some_and(|base| base.id() == interner.intern("AnyRef"))
             );
             let expected_base = if declarations.len() == 3 {
                 "Intermediate"
@@ -134,11 +143,13 @@ fn module_scoped_serializable_is_an_ordinary_class() {
         &interner,
     );
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
-    assert!(
+    assert_eq!(
         symbols[interner.intern("IScriptable")]
             .schema()
             .base_type()
-            .is_none()
+            .unwrap()
+            .id(),
+        interner.intern("AnyRef")
     );
     assert_eq!(
         symbols[interner.intern("Example.ISerializable")]

@@ -230,10 +230,10 @@ public func AsRef<A>(a: A) -> script_ref<A>
 public func Deref<A>(a: script_ref<A>) -> A
 
 @intrinsic(RefToWeakRef)
-public func RefToWeakRef<A extends IScriptable>(weak: A) -> wref<A>
+public func RefToWeakRef<A extends AnyRef>(weak: A) -> wref<A>
 
 @intrinsic(WeakRefToRef)
-public func WeakRefToRef<A>(weak: wref<A>) -> A
+public func WeakRefToRef<A extends AnyRef>(weak: wref<A>) -> A
 
 /// Tests if a value is defined.
 ///
@@ -244,7 +244,7 @@ public func WeakRefToRef<A>(weak: wref<A>) -> A
 /// IsDefined(null); // false
 /// ```
 @intrinsic(IsDefined)
-public func IsDefined(a: IScriptable) -> Bool
+public func IsDefined(a: AnyRef) -> Bool
 
 /// Tests if a variant is defined.
 ///

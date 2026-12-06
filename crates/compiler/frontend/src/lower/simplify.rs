@@ -3,6 +3,7 @@ use identity_hash::BuildIdentityHasher;
 
 use crate::Shared;
 use crate::lower::error::CoalesceError;
+use crate::predef;
 use crate::lower::types::{InferredType, InferredTypeApp, InferredTypeParamVar, PolyType, VarKey};
 use crate::symbols::Symbols;
 use crate::types::{Type, TypeApp, TypeParamVar, Variance};
@@ -111,7 +112,12 @@ impl<'sym, 'ctx> Simplifier<'sym, 'ctx> {
             .zip(vars)
             .map(|(arg, v)| self.simplify_poly(arg, var.combined(v.variance())))
             .collect::<Result<Shared<_>, _>>()?;
-        Ok(TypeApp::new(typ.id(), args))
+        let id = if typ.id() == predef::ANY_REF {
+            self.symbols.root_class()
+        } else {
+            typ.id()
+        };
+        Ok(TypeApp::new(id, args))
     }
 
     fn simplify_ctx_var(

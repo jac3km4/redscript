@@ -71,11 +71,28 @@ impl<'ctx> Symbols<'ctx> {
             type<T: Invariant> Array;
         };
 
+        // Synthetic top of the class hierarchy. It has no engine representation:
+        // coalescing rewrites it to `ISerializable` (or `IScriptable` when the
+        // engine root is absent). Inserting it as the root's base keeps every
+        // class a subtype of it without special-casing the type relations.
+        let mut any_ref = Aggregate::default();
+        any_ref.set_flags(AggregateFlags::new().with_is_synthetic(true));
+        types.insert(
+            predef::ANY_REF,
+            TypeDef::new(
+                [],
+                TypeSchema::Aggregate(any_ref.into()),
+                ["Internal: the common top of all heap-referenced classes."],
+            ),
+        );
+
+        let mut scriptable = Aggregate::default();
+        scriptable.set_base(Some(TypeApp::nullary(predef::ANY_REF)));
         types.insert(
             predef::ISCRIPTABLE,
             TypeDef::new(
                 [],
-                TypeSchema::Aggregate(Aggregate::default().into()),
+                TypeSchema::Aggregate(scriptable.into()),
                 ["The base type of all script classes."],
             ),
         );
@@ -124,44 +141,74 @@ impl<'ctx> Symbols<'ctx> {
         self.types.entry(id).or_insert(def);
     }
 
-    /// Adapt reference intrinsics to the optional engine root and connect it without
-    /// replacing an existing path to it or a cycle.
+    /// Link the engine roots into the synthetic [`predef::ANY_REF`] top without
+    /// replacing an existing path to a root or creating a cycle.
     pub fn ensure_serializable_base(&mut self) {
-        if self
+        let has_serializable = self
             .get_type(predef::ISERIALIZABLE)
             .and_then(|def| def.schema().as_aggregate())
-            .is_none()
-        {
-            return;
-        }
-        // Per-overload slabs can be added after the base chain was linked, e.g.
-        // `IsDefined` from `boot.reds` resolved after the binary roots are
-        // loaded, so adapt any still-`IScriptable` intrinsic regardless of the
-        // chain state. Scanning immutably first keeps the copy-on-write win for
-        // snapshots that reuse an already-adapted base `Symbols`.
-        for overloads in self.free_funcs.map.values_mut() {
-            if !overloads
-                .iter()
-                .any(|(_, func)| func.needs_serializable_root())
+            .is_some();
+
+        if has_serializable {
+            // The engine root sits directly below the synthetic top so that every
+            // class reachable from it is a subtype of `AnyRef`.
+            let root_needs_base = self[predef::ISERIALIZABLE]
+                .schema()
+                .as_aggregate()
+                .is_some_and(|aggregate| aggregate.base().is_none());
+            if root_needs_base
+                && let Some(aggregate) =
+                    self[predef::ISERIALIZABLE].schema_mut().as_aggregate_mut()
             {
-                continue;
-            }
-            for (_, func) in Shared::make_mut(overloads).iter_mut() {
-                func.use_serializable_root();
+                aggregate.set_base(Some(TypeApp::nullary(predef::ANY_REF)));
             }
         }
+
         // Check the base chain before mutating `IScriptable`: once it reaches
         // `ISerializable`, re-setting the base would needlessly copy-on-write
         // the aggregate on every snapshot that reuses a base `Symbols`.
         let mut visited = HashSet::<TypeId<'ctx>, BuildIdentityHasher<usize>>::default();
         for (id, _) in self.base_iter_with_self(predef::ISCRIPTABLE) {
-            if !visited.insert(id) || id == predef::ISERIALIZABLE {
+            if !visited.insert(id) || (!has_serializable && id == predef::ANY_REF) {
+                return;
+            }
+            if has_serializable && id == predef::ISERIALIZABLE {
                 return;
             }
         }
+        let root = if has_serializable {
+            predef::ISERIALIZABLE
+        } else {
+            predef::ANY_REF
+        };
         if let Some(aggregate) = self[predef::ISCRIPTABLE].schema_mut().as_aggregate_mut() {
-            aggregate.set_base(Some(TypeApp::nullary(predef::ISERIALIZABLE)));
+            aggregate.set_base(Some(TypeApp::nullary(root)));
         }
+    }
+
+    /// The concrete class that [`predef::ANY_REF`] materializes to. Bundles that
+    /// expose the engine root use `ISerializable`; classic test symbols use
+    /// `IScriptable`.
+    #[inline]
+    pub fn root_class(&self) -> TypeId<'ctx> {
+        if self
+            .get_type(predef::ISERIALIZABLE)
+            .and_then(|def| def.schema().as_aggregate())
+            .is_some()
+        {
+            predef::ISERIALIZABLE
+        } else {
+            predef::ISCRIPTABLE
+        }
+    }
+
+    /// Whether `id` is a compiler-provided synthetic type with no engine
+    /// representation (currently only [`predef::ANY_REF`]).
+    #[inline]
+    pub fn is_synthetic_type(&self, id: TypeId<'ctx>) -> bool {
+        self.get_type(id)
+            .and_then(|def| def.schema().as_aggregate())
+            .is_some_and(|aggregate| aggregate.flags().is_synthetic())
     }
 
     /// Connect duplicated engine-root declarations after source annotations have
@@ -1189,7 +1236,9 @@ pub struct AggregateFlags {
     pub is_mixed_ref: bool,
     pub is_fully_defined: bool,
     pub is_test_only: bool,
-    #[bits(7)]
+    /// Compiler-provided synthetic type that has no engine representation.
+    pub is_synthetic: bool,
+    #[bits(6)]
     __: u8,
 }
 
@@ -1522,7 +1571,7 @@ impl BaseMode for ClassSupertype {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{TypeInterner, ir};
+    use crate::TypeInterner;
 
     /// `Symbols<'ctx>` is covariant in `'ctx`: every borrowed field is stored
     /// directly rather than behind an associated-type projection, so a base
@@ -1618,47 +1667,61 @@ mod tests {
     }
 
     #[test]
-    fn ensure_serializable_base_adapts_is_defined_added_after_linking() {
+    fn ensure_serializable_base_links_roots_under_any_ref() {
         let mut symbols = Symbols::with_default_types();
         symbols.add_type(
             predef::ISERIALIZABLE,
             TypeDef::new([], TypeSchema::Aggregate(Aggregate::default().into()), []),
         );
 
-        // Loading a binary bundle links the roots before `boot.reds` is resolved.
         symbols.ensure_serializable_base();
 
-        let typ = FunctionType::new(
-            [],
-            [Param::new(
-                "a",
-                ParamFlags::default(),
-                Type::nullary(predef::ISCRIPTABLE),
-                None,
-            )],
-            Type::nullary(predef::BOOL),
-        );
-        let index = symbols.add_free_function(
-            "IsDefined",
-            FreeFunction::new_intrinsic(typ, ir::Intrinsic::IsDefined, [], None),
-        );
-
-        symbols.ensure_serializable_base();
-
-        let (_, func) = symbols.get_free_function(index).unwrap();
+        // The engine root sits directly below the synthetic top, and
+        // `IScriptable` chains through it.
         assert_eq!(
-            func.type_().params()[0].type_(),
-            &Type::nullary(predef::ISERIALIZABLE),
-            "late-resolved `IsDefined` must follow the engine root"
+            symbols[predef::ISERIALIZABLE]
+                .schema()
+                .as_aggregate()
+                .unwrap()
+                .base()
+                .map(TypeApp::id),
+            Some(predef::ANY_REF)
         );
-        assert!(
+        assert_eq!(
             symbols[predef::ISCRIPTABLE]
                 .schema()
                 .as_aggregate()
                 .unwrap()
                 .base()
-                .is_some()
+                .map(TypeApp::id),
+            Some(predef::ISERIALIZABLE)
         );
+        assert!(symbols.has_base_type(predef::ISCRIPTABLE, predef::ANY_REF));
+
+        // Linking is idempotent and does not copy the aggregate.
+        let before = match symbols.get_type(predef::ISERIALIZABLE).unwrap().schema() {
+            TypeSchema::Aggregate(agg) => agg.clone(),
+            _ => panic!("expected an aggregate"),
+        };
+        symbols.ensure_serializable_base();
+        let after = match symbols.get_type(predef::ISERIALIZABLE).unwrap().schema() {
+            TypeSchema::Aggregate(agg) => agg.clone(),
+            _ => panic!("expected an aggregate"),
+        };
+        assert!(Shared::ptr_eq(&before, &after));
+    }
+
+    #[test]
+    fn any_ref_materializes_to_the_available_engine_root() {
+        let mut symbols = Symbols::with_default_types();
+        assert_eq!(symbols.root_class(), predef::ISCRIPTABLE);
+
+        symbols.add_type(
+            predef::ISERIALIZABLE,
+            TypeDef::new([], TypeSchema::Aggregate(Aggregate::default().into()), []),
+        );
+        symbols.ensure_serializable_base();
+        assert_eq!(symbols.root_class(), predef::ISERIALIZABLE);
     }
 
     #[test]

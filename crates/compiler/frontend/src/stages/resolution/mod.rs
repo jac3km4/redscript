@@ -139,6 +139,13 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
 
                     let path = QualifiedName::from_base_and_name(path_root, name);
                     let cls_id = interner.intern(Cow::from(&path));
+                    if cls_id == predef::ANY_REF {
+                        // `AnyRef` is the compiler-provided synthetic root; source
+                        // declarations cannot replace it.
+                        self.reporter
+                            .report(Diagnostic::NameRedefinition(name, name_span));
+                        continue;
+                    }
                     let res = self
                         .module_map
                         .add_type(path, cls_id, is_public)
@@ -267,6 +274,13 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     let (name, name_span) = enum_.name;
                     let path = QualifiedName::from_base_and_name(path_root, name);
                     let id = interner.intern(Cow::from(&path));
+                    if id == predef::ANY_REF {
+                        // `AnyRef` is the compiler-provided synthetic root; source
+                        // declarations cannot replace it.
+                        self.reporter
+                            .report(Diagnostic::NameRedefinition(name, name_span));
+                        continue;
+                    }
                     let res = self
                         .module_map
                         .add_type(path, id, is_public)

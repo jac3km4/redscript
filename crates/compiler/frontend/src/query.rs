@@ -204,7 +204,7 @@ fn conditional_type<'ctx>(
         ir::Expr::Null { is_weak, .. } => {
             let typ = PolyType::with_bounds(
                 InferredType::Nothing,
-                Some(InferredType::nullary(predef::ISCRIPTABLE)),
+                Some(InferredType::nullary(predef::ANY_REF)),
             );
             Ok(if *is_weak {
                 InferredType::app(predef::WREF, [typ]).into_poly()

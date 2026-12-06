@@ -44,6 +44,13 @@ fn return_expr<'a, 'ctx>(function: &'a LoweredFunction<'ctx>) -> &'a ir::Expr<'c
     }
 }
 
+fn trailing_expr<'a, 'ctx>(function: &'a LoweredFunction<'ctx>) -> &'a ir::Expr<'ctx> {
+    match function.block.stmts.back().unwrap() {
+        ir::Stmt::Expr(expr) => expr,
+        stmt => panic!("expected an expression statement, found {stmt:?}"),
+    }
+}
+
 #[test]
 fn direct_array_bindings_keep_exact_query_spans_without_semantic_reads() {
     let source =
@@ -882,4 +889,58 @@ fn forked_interner_and_cloned_symbols_support_repeated_query_reuse() {
         assert!(child_interner.get("SnapshotLocal").is_some());
         assert!(base_interner.get("SnapshotLocal").is_none());
     }
+}
+
+#[test]
+fn null_types_materialize_to_the_engine_root() {
+    let source = "
+        func NullLocal() -> IScriptable { let value = null; return value; }
+        func NullArray() -> array<IScriptable> { let values = [null]; return values; }
+        func NullVariant() -> Variant { let value = null; return ToVariant(value); }
+        func NullLocalInferred() { let value = null; value; }
+        func NullArrayInferred() { let values = [null]; values; }
+    ";
+    let sources = SourceMap::new();
+    sources.push_back("query.reds", source);
+    let interner = TypeInterner::default();
+    let (unit, symbols) = lower(&sources, &interner);
+
+    let local = function(&unit, &symbols, "NullLocal");
+    assert_eq!(
+        expr_type(return_expr(local), local, &symbols).unwrap(),
+        Type::nullary(predef::ISCRIPTABLE)
+    );
+
+    let array = function(&unit, &symbols, "NullArray");
+    assert_eq!(
+        expr_type(return_expr(array), array, &symbols).unwrap(),
+        Type::app(predef::ARRAY, [Type::nullary(predef::ISCRIPTABLE)])
+    );
+
+    // Locals that a declared return type does not constrain still materialize.
+    let local_inferred = function(&unit, &symbols, "NullLocalInferred");
+    assert_eq!(
+        expr_type(trailing_expr(local_inferred), local_inferred, &symbols).unwrap(),
+        Type::nullary(predef::ISCRIPTABLE)
+    );
+
+    // An array literal with no element hint keeps `Nothing` as its element
+    // type; the synthetic `AnyRef` upper bound never reaches the query result.
+    let array_inferred = function(&unit, &symbols, "NullArrayInferred");
+    assert_eq!(
+        expr_type(trailing_expr(array_inferred), array_inferred, &symbols).unwrap(),
+        Type::app(predef::ARRAY, [Type::Nothing])
+    );
+
+    let variant = function(&unit, &symbols, "NullVariant");
+    let ir::Expr::Call { call, .. } = return_expr(variant) else {
+        panic!("expected a call");
+    };
+    let ir::Call::FreeFunction { type_args, .. } = &**call else {
+        panic!("expected a free function call");
+    };
+    assert_ne!(
+        type_args[0].coalesced(&symbols).unwrap(),
+        Type::nullary(predef::ANY_REF)
+    );
 }
