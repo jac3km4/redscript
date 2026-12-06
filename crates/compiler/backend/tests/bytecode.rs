@@ -10,10 +10,10 @@ use redscript_compiler_api::{
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::infer_from_sources;
 use redscript_io::{
-    CNameIndex, Class, ClassFlags, ClassIndex, EnumIndex, EnumValueIndex, FieldIndex, Function,
-    FunctionFlags, FunctionIndex, IndexedDefinition, Instr, LocalIndex, Parameter, ParameterFlags,
-    ParameterIndex, ResourceIndex, ScriptBundle, StringIndex, TweakDbIndex, Type, TypeIndex,
-    TypeKind, Visibility,
+    CNameIndex, Class, ClassFlags, ClassIndex, Definition, EnumIndex, EnumValueIndex, FieldIndex,
+    Function, FunctionFlags, FunctionIndex, IndexedDefinition, Instr, LocalIndex, Parameter,
+    ParameterFlags, ParameterIndex, ResourceIndex, ScriptBundle, StringIndex, TweakDbIndex, Type,
+    TypeIndex, TypeKind, Visibility,
 };
 
 #[test]
@@ -129,6 +129,76 @@ fn fixed_size_array_intrinsics_emit_static_instructions() {
         );
     }
     assert!(output.contains("Int32[3]"), "{output}");
+}
+
+#[test]
+fn intermediate_wrappers_preserve_const() {
+    let sources = SourceMap::new();
+    sources.populate_boot_lib();
+    sources.push_back(
+        "wrappers.reds",
+        "
+        @wrapMethod(Host) public const func Read() -> Int32 { return wrappedMethod(); }
+        @wrapMethod(Host) public const func Read() -> Int32 { return wrappedMethod(); }
+        @wrapMethod(Host) public const func Read() -> Int32 { return wrappedMethod(); }
+        ",
+    );
+
+    let interner = TypeInterner::default();
+    let mut bundle = ScriptBundle::default();
+    let name = bundle.cnames_mut().add("IScriptable");
+    bundle.define(Class::new(name, Visibility::Public, ClassFlags::default()));
+    let name = bundle.cnames_mut().add("Int32");
+    let int_t = bundle.define(Type::new(name, TypeKind::Primitive));
+    let name = bundle.cnames_mut().add("Host");
+    let host = bundle.define(Class::new(name, Visibility::Public, ClassFlags::default()));
+    let name = bundle.cnames_mut().add("Read");
+    let method = bundle.define(
+        Function::new(
+            name,
+            Visibility::Public,
+            FunctionFlags::default().with_is_const(true),
+        )
+        .with_class(Some(host))
+        .with_return_type(Some(int_t)),
+    );
+    bundle[host] = bundle[host].clone().with_methods([method]);
+
+    let (symbols, mappings) =
+        CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
+            .unwrap()
+            .into_inner();
+    let mut reporter = CompileErrorReporter::default();
+    let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
+    let diagnostics = reporter.into_reported();
+    assert_eq!(
+        diagnostics.iter().filter(|d| d.is_error()).count(),
+        0,
+        "{}",
+        Diagnostics::from(diagnostics)
+    );
+
+    mappings
+        .into_monomorphizer(&sources)
+        .monomorphize(&unit, &symbols, &mut bundle)
+        .unwrap();
+
+    let wrappers = bundle
+        .definitions()
+        .filter_map(|definition| match definition {
+            Definition::Function(function)
+                if bundle[function.name()].starts_with("Read$wrapper") =>
+            {
+                Some((
+                    bundle[function.name()].to_string(),
+                    function.flags().is_const(),
+                ))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(wrappers.len(), 3, "{wrappers:?}");
+    assert!(wrappers.iter().all(|(_, is_const)| *is_const), "{wrappers:?}");
 }
 
 fn data_path(relative: &str) -> std::path::PathBuf {

@@ -673,7 +673,8 @@ impl<'ctx> Monomorphizer<'ctx> {
                     .with_is_static(wrapped.flags().is_static())
                     .with_is_timer(wrapped.flags().is_timer())
                     .with_is_final(wrapped.flags().is_final())
-                    .with_is_quest(wrapped.flags().is_quest());
+                    .with_is_quest(wrapped.flags().is_quest())
+                    .with_is_const(wrapped.flags().is_const());
 
                 let source = func.block.span().map(|span| self.source_ref(span, bundle));
                 let mut def = PoolFunction::new(cname, wrapped.visibility(), flags)
