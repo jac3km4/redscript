@@ -4,9 +4,10 @@ use crate::{CompileErrorReporter, Diagnostic};
 
 /// Parsed annotations with drain-based consumption.
 ///
-/// Callers remove the annotations they understand with [`Self::extract_if`]
-/// and finish every path with [`Self::reject_remaining`], so an annotation can
-/// never be silently ignored.
+/// Callers either extract the annotations they understand with
+/// [`Self::extract_if`], or reject everything outside a supported set with
+/// [`Self::reject_unmatched`] and then consume the rest with
+/// [`Self::into_vec`]. Unsupported annotations can never be silently ignored.
 #[derive(Debug, Default)]
 pub(super) struct Annotations<'ctx>(Vec<Spanned<ast::SourceAnnotation<'ctx>>>);
 

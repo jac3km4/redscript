@@ -81,8 +81,14 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             && !matches!(annotation, Some(FunctionAnnotation::Intrinsic(_)))
             && let Some(ann_span) = accept_static_arrays_span
         {
-            self.reporter
-                .report(Diagnostic::IncompatibleAnnotations(ann_span));
+            let diagnostic = if annotation.is_some() {
+                // The patch annotation and the static-array variant cannot be
+                // combined, so report the conflict instead of a misplaced use.
+                Diagnostic::IncompatibleAnnotations(ann_span)
+            } else {
+                Diagnostic::UnknownAnnotation(annotation::ACCEPT_STATIC_ARRAYS, ann_span)
+            };
+            self.reporter.report(diagnostic);
         }
 
         let (func_t, type_scope) = self.create_function_env(&function, types);
@@ -104,8 +110,10 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         {
             // `@addMethod` consumes the visibility when it builds the added
             // method, so only plain free functions reach this branch.
-            self.reporter
-                .report(Diagnostic::UnusedVisibility(Visibility::Protected, name_span));
+            self.reporter.report(Diagnostic::UnusedVisibility(
+                Visibility::Protected,
+                name_span,
+            ));
         }
 
         if annotation.is_some() && func_t.conversion().is_some() {
@@ -138,6 +146,10 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                         class.1,
                     ));
                     return None;
+                }
+                if patch_has_ignored_modifiers(&func_t, self.symbols[target].type_()) {
+                    self.reporter
+                        .report(Diagnostic::IgnoredPatchModifiers(name_span));
                 }
                 replaced = Some(target);
             }
@@ -232,6 +244,10 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                         class.1,
                     ));
                     return None;
+                }
+                if patch_has_ignored_modifiers(&func_t, self.symbols[target].type_()) {
+                    self.reporter
+                        .report(Diagnostic::IgnoredPatchModifiers(name_span));
                 }
                 wrapped = Some(target);
             }
@@ -664,6 +680,27 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         })?;
         Some((MethodId::new(id, *entry.key()), *entry.func()))
     }
+}
+
+/// Checks whether a patch declaration authors parameter or return modifiers
+/// that the target method does not have.
+///
+/// Such modifiers are ignored because lowering uses the target signature.
+fn patch_has_ignored_modifiers(decl: &FunctionType<'_>, target: &FunctionType<'_>) -> bool {
+    if decl.is_const_return() && !target.is_const_return() {
+        return true;
+    }
+    decl.params()
+        .iter()
+        .zip(target.params())
+        .any(|(decl, target)| {
+            let decl = decl.flags();
+            let target = target.flags();
+            (decl.is_optional() && !target.is_optional())
+                || (decl.is_out() && !target.is_out())
+                || (decl.is_const() && !target.is_const())
+                || (decl.is_short_circuit() && !target.is_short_circuit())
+        })
 }
 
 /// Builds the `@acceptStaticArrays` variant of an intrinsic: each top-level

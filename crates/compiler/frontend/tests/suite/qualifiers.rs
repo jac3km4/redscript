@@ -211,16 +211,32 @@ fn patch_methods_report_unused_item_qualifiers() {
 fn accept_static_arrays_requires_an_intrinsic() {
     let diagnostics = run_diagnostics("@acceptStaticArrays() func Test() {}");
     assert!(
-        diagnostics
-            .iter()
-            .any(|(code, _)| code == "INVALID_ANN_USE"),
+        diagnostics.iter().any(|(code, message)| {
+            code == "INVALID_ANN_USE"
+                && message == "`acceptStaticArrays` is not a valid annotation in this context"
+        }),
         "{diagnostics:?}"
     );
 
+    // A lone misplaced annotation must not claim the surrounding annotations
+    // conflict with each other.
     let diagnostics = run_diagnostics("@acceptStaticArrays(1) func Test() {}");
     assert!(
         diagnostics.iter().any(|(code, message)| {
             code == "INVALID_ANN_USE" && message.contains("`acceptStaticArrays`")
+        }),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn accept_static_arrays_with_a_patch_annotation_is_a_conflict() {
+    let diagnostics =
+        run_diagnostics("@acceptStaticArrays() @replaceMethod(Unknown) func Value() {}");
+    assert!(
+        diagnostics.iter().any(|(code, message)| {
+            code == "INVALID_ANN_USE"
+                && message == "the annotations on this declaration are incompatible with each other"
         }),
         "{diagnostics:?}"
     );

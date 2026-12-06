@@ -39,6 +39,10 @@ pub enum Diagnostic<'ctx> {
     UnusedItemQualifiers(ast::ItemQualifiers, Span),
     #[error("`{0}` visibility has no effect on this item")]
     UnusedVisibility(Visibility, Span),
+    #[error(
+        "parameter and return modifiers on this patch are ignored; the target method's signature is used"
+    )]
+    IgnoredPatchModifiers(Span),
     #[error("`{0}` is not a known intrinsic")]
     UnknownIntrinsic(&'ctx str, Span),
     #[error("`@intrinsic` may only be declared in the boot library")]
@@ -198,6 +202,7 @@ impl<'ctx> Diagnostic<'ctx> {
             }
             Self::UnusedItemQualifiers(_, _)
             | Self::UnusedVisibility(_, _)
+            | Self::IgnoredPatchModifiers(_)
             | Self::DuplicateAnnotation(_, _)
             | Self::DuplicateVariantName(_, _, _)
             | Self::UnusedLocal(..)
@@ -247,6 +252,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::UnexpectedFunctionBody(span)
             | Self::UnusedItemQualifiers(_, span)
             | Self::UnusedVisibility(_, span)
+            | Self::IgnoredPatchModifiers(span)
             | Self::UnknownIntrinsic(_, span)
             | Self::IntrinsicOutsideBoot(span)
             | Self::UnexpectedItem(_, span)
@@ -321,6 +327,7 @@ impl<'ctx> Diagnostic<'ctx> {
             Self::UnexpectedFunctionBody(_) => "UNEXPECTED_BODY",
             Self::UnusedItemQualifiers(_, _) => "UNUSED_ITEM_QUALIFIERS",
             Self::UnusedVisibility(_, _) => "UNUSED_VISIBILITY",
+            Self::IgnoredPatchModifiers(_) => "IGNORED_PATCH_MODIFIERS",
             Self::DuplicateAnnotation(_, _) => "DUP_ANNOTATION",
             Self::UnknownIntrinsic(_, _) => "INVALID_INTRINSIC",
             Self::IntrinsicOutsideBoot(_) => "BOOT_ONLY_ANNOTATION",

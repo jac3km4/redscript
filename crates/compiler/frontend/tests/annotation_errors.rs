@@ -187,6 +187,42 @@ fn intrinsic_annotations_are_accepted_in_the_boot_library() {
     assert_eq!(is_defined.func().span().unwrap().file, boot);
 }
 
+#[test]
+fn patch_declarations_report_ignored_signature_modifiers() {
+    for source in [
+        "@replaceMethod(NativeTarget)\nfunc Scripted(opt value: Int32) -> Int32 { return value; }",
+        "@wrapMethod(NativeTarget)\nfunc Scripted() -> const Int32 { return wrappedMethod(); }",
+    ] {
+        let codes = patch_diagnostic_codes(source);
+        assert!(
+            codes.iter().any(|code| *code == "IGNORED_PATCH_MODIFIERS"),
+            "{source}: {codes:?}"
+        );
+    }
+
+    let codes = patch_diagnostic_codes(
+        "@replaceMethod(NativeTarget)\nfunc Scripted(value: Int32) -> Int32 { return value; }",
+    );
+    assert!(
+        !codes.iter().any(|code| *code == "IGNORED_PATCH_MODIFIERS"),
+        "{codes:?}"
+    );
+}
+
+fn patch_diagnostic_codes(source: &str) -> Vec<&'static str> {
+    let sources = SourceMap::new();
+    sources.push_back("patch.reds", source);
+    let interner = TypeInterner::default();
+    let mut reporter = CompileErrorReporter::default();
+    infer_from_sources(
+        &sources,
+        annotation_symbols(&interner),
+        &mut reporter,
+        &interner,
+    );
+    reporter.reported().iter().map(Diagnostic::code).collect()
+}
+
 fn annotation_symbols(interner: &TypeInterner) -> Symbols<'_> {
     let mut symbols = Symbols::with_default_types();
     for (name, flags) in [
