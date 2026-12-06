@@ -304,22 +304,20 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
 
                     // Only declarations that become free functions need a
                     // `FreeFunction` slot; method patches reuse the target.
-                    let index = if matches!(
-                        annotation,
-                        None | Some(FunctionAnnotation::Intrinsic(_))
-                    ) {
-                        let index = self
-                            .symbols
-                            .add_free_function(path.clone(), FreeFunction::default());
-                        let res = self
-                            .module_map
-                            .add_function(path, index, is_public)
-                            .map_err(|_| Diagnostic::NameRedefinition(name, name_span));
-                        self.reporter.unwrap_err(res);
-                        Some(index)
-                    } else {
-                        None
-                    };
+                    let index =
+                        if matches!(annotation, None | Some(FunctionAnnotation::Intrinsic(_))) {
+                            let index = self
+                                .symbols
+                                .add_free_function(path.clone(), FreeFunction::default());
+                            let res = self
+                                .module_map
+                                .add_function(path, index, is_public)
+                                .map_err(|_| Diagnostic::NameRedefinition(name, name_span));
+                            self.reporter.unwrap_err(res);
+                            Some(index)
+                        } else {
+                            None
+                        };
 
                     functions.push(ParsedFunction {
                         index,

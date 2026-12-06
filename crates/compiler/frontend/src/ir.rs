@@ -752,11 +752,10 @@ impl<'ctx> Type<'ctx> {
                 _ => None,
             };
         }
-        self.0.poly.upper_bound(symbols).and_then(|app| {
-            app.args()
-                .get(element_index(app.id()))?
-                .ref_type(symbols)
-        })
+        self.0
+            .poly
+            .upper_bound(symbols)
+            .and_then(|app| app.args().get(element_index(app.id()))?.ref_type(symbols))
     }
 }
 

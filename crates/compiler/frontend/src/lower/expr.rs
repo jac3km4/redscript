@@ -450,8 +450,7 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
         }
 
         if aggregate.flags().is_abstract() {
-            self.reporter
-                .report(Error::InstantiatingAbstract(id, span));
+            self.reporter.report(Error::InstantiatingAbstract(id, span));
         }
 
         let field_count = aggregate.fields().len();

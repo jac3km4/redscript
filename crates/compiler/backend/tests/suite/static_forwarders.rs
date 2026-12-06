@@ -108,7 +108,12 @@ fn patches_do_not_target_synthetic_static_forwarders() {
 func SetTintColor(value: Int32) -> Int32 { return value; }",
     );
     let mut reporter = DiagnosticReporter::default();
-    drop(infer_from_sources(&sources, symbols, &mut reporter, &interner));
+    drop(infer_from_sources(
+        &sources,
+        symbols,
+        &mut reporter,
+        &interner,
+    ));
     let diagnostics = reporter.into_reported();
     assert!(
         diagnostics

@@ -506,13 +506,17 @@ func Use() { Added(); }",
 fn malformed_add_field_does_not_report_a_module_scope_error() {
     let diagnostics = run_diagnostics("@addField(\"Owner\") let value: Int32;");
     assert!(
-        diagnostics.iter().any(|(code, _)| code == "INVALID_ANN_USE"),
+        diagnostics
+            .iter()
+            .any(|(code, _)| code == "INVALID_ANN_USE"),
         "{diagnostics:?}"
     );
     // The rejected annotation already explains the failure; the module-scope
     // advice would be misleading and is a fatal diagnostic.
     assert!(
-        !diagnostics.iter().any(|(code, _)| code == "UNEXPECTED_ITEM"),
+        !diagnostics
+            .iter()
+            .any(|(code, _)| code == "UNEXPECTED_ITEM"),
         "{diagnostics:?}"
     );
 }
@@ -521,7 +525,9 @@ fn malformed_add_field_does_not_report_a_module_scope_error() {
 fn fields_without_add_field_still_report_a_module_scope_error() {
     let diagnostics = run_diagnostics("let value: Int32;");
     assert!(
-        diagnostics.iter().any(|(code, _)| code == "UNEXPECTED_ITEM"),
+        diagnostics
+            .iter()
+            .any(|(code, _)| code == "UNEXPECTED_ITEM"),
         "{diagnostics:?}"
     );
 }
@@ -755,8 +761,7 @@ fn abstract_struct_default_values_are_allowed() {
     // Structs cannot be inherited, so an abstract struct still needs to work as
     // the type of a default-valued local or field; only explicit `new` and
     // constructor calls are rejected.
-    let diagnostics =
-        run_diagnostics("abstract struct Value {} func Test() { let value: Value; }");
+    let diagnostics = run_diagnostics("abstract struct Value {} func Test() { let value: Value; }");
     assert!(
         !diagnostics
             .iter()
