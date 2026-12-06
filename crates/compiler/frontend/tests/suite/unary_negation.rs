@@ -1,6 +1,6 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Evaluator, LoweredCompilationUnit, SemanticPolicy, Shared, Symbols,
+    DiagnosticReporter, Evaluator, LoweredCompilationUnit, SemanticPolicy, Shared, Symbols,
     TypeInterner, ir, parse_files, process_sources, process_sources_with_policy,
 };
 
@@ -34,7 +34,7 @@ fn integer_negation_folds_when_representable_and_otherwise_calls_operator() {
              func Nested() -> Int32 { return -(-2147483648); }",
         );
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let modules = parse_files(&sources, &mut reporter);
         assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
         let evaluator = Evaluator::from_modules(&modules);

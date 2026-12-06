@@ -1,6 +1,6 @@
 use redscript_compiler_api::ast::SourceMap;
 use redscript_compiler_api::{
-    CompileErrorReporter, Diagnostics, SourceMapExt, TypeFlagRegistry, TypeInterner,
+    DiagnosticReporter, Diagnostics, SourceMapExt, TypeFlagRegistry, TypeInterner,
 };
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::infer_from_sources;
@@ -358,7 +358,7 @@ fn compile(source: &str) -> ScriptBundle<'static> {
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     let diagnostics = reporter.into_reported();
     assert_eq!(

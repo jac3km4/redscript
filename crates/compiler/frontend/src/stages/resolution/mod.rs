@@ -16,10 +16,10 @@ use crate::modules::{Export, ImportError, ModuleMap};
 use crate::symbols::{FreeFunctionIndexes, FunctionEntry, Visibility};
 use crate::utils::{Lazy, ScopedMap};
 use crate::{
-    Aggregate, AggregateFlags, CompileErrorReporter, Diagnostic, Enum, Field, FieldId,
-    FreeFunction, FreeFunctionFlags, FreeFunctionIndex, FunctionType, IndexMap, LowerError, Method,
-    MethodId, Param, ParamFlags, QualifiedName, Shared, Symbols, Type, TypeDef, TypeId,
-    TypeInterner, TypeParamVar, TypeRef, TypeSchema, TypeScope, ir, predef,
+    Aggregate, AggregateFlags, Diagnostic, DiagnosticReporter, Enum, Field, FieldId, FreeFunction,
+    FreeFunctionFlags, FreeFunctionIndex, FunctionType, IndexMap, LowerError, Method, MethodId,
+    Param, ParamFlags, QualifiedName, Shared, Symbols, Type, TypeDef, TypeId, TypeInterner,
+    TypeParamVar, TypeRef, TypeSchema, TypeScope, ir, predef,
 };
 
 mod aggregate;
@@ -42,7 +42,7 @@ pub struct NameResolution<'scope, 'ctx> {
     symbols: Symbols<'ctx>,
     module_map: ModuleMap<'ctx>,
     evaluator: Evaluator<'ctx>,
-    reporter: &'scope mut CompileErrorReporter<'ctx>,
+    reporter: &'scope mut DiagnosticReporter<'ctx>,
 }
 
 impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
@@ -50,7 +50,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         modules: impl IntoIterator<Item = ast::SourceModule<'ctx>>,
         evaluator: Evaluator<'ctx>,
         symbols: Symbols<'ctx>,
-        reporter: &'scope mut CompileErrorReporter<'ctx>,
+        reporter: &'scope mut DiagnosticReporter<'ctx>,
         interner: &'ctx TypeInterner,
     ) -> Self {
         let mut this = Self {
@@ -549,7 +549,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
 fn process_conditionals<'ctx>(
     annotations: &mut Vec<Spanned<ast::SourceAnnotation<'ctx>>>,
     evaluator: &Evaluator<'ctx>,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
 ) -> bool {
     let mut include = true;
 
@@ -717,7 +717,7 @@ impl<'scope, 'ctx> Scope<'scope, 'ctx> {
 fn reject_unused_qualifiers(
     qualifiers: ast::ItemQualifiers,
     span: Span,
-    reporter: &mut CompileErrorReporter<'_>,
+    reporter: &mut DiagnosticReporter<'_>,
 ) {
     if !qualifiers.is_empty() {
         reporter.report(Diagnostic::UnusedItemQualifiers(qualifiers, span));
@@ -727,7 +727,7 @@ fn reject_unused_qualifiers(
 fn reject_unused_visibility(
     visibility: Option<ast::Visibility>,
     span: Span,
-    reporter: &mut CompileErrorReporter<'_>,
+    reporter: &mut DiagnosticReporter<'_>,
 ) {
     if let Some(visibility) = visibility {
         reporter.report(Diagnostic::UnusedVisibility(

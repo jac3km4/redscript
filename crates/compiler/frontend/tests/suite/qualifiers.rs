@@ -1,6 +1,6 @@
 use redscript_community_ast::{ItemQualifiers, SourceMap};
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Diagnostic, Symbols, TypeInterner, infer_from_sources,
+    Diagnostic, DiagnosticReporter, Symbols, TypeInterner, infer_from_sources,
 };
 
 #[test]
@@ -36,7 +36,7 @@ fn qualifiers_are_checked_per_declaration() {
             let sources = SourceMap::new();
             sources.push_back("invalid.reds", code);
             let interner = TypeInterner::default();
-            let mut reporter = CompileErrorReporter::default();
+            let mut reporter = DiagnosticReporter::default();
             infer_from_sources(
                 &sources,
                 Symbols::with_default_types(),
@@ -60,7 +60,7 @@ fn run_diagnostics(source: &str) -> Vec<(String, String)> {
     let sources = SourceMap::new();
     sources.push_back("invalid.reds", source);
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     infer_from_sources(
         &sources,
         Symbols::with_default_types(),
@@ -320,7 +320,7 @@ fn hints_require_one_string_argument_and_a_field() {
         let sources = SourceMap::new();
         sources.push_back("invalid.reds", code);
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         infer_from_sources(
             &sources,
             Symbols::with_default_types(),

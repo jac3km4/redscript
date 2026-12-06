@@ -1,7 +1,7 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Diagnostic, LowerError, Symbols, TypeInterner, infer_from_sources,
+    Diagnostic, DiagnosticReporter, LowerError, Symbols, TypeInterner, infer_from_sources,
 };
 
 #[test]
@@ -24,7 +24,7 @@ fn safe_switch_fallthrough_remains_valid() {
         );
         sources.populate_boot_lib();
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         infer_from_sources(
             &sources,
             Symbols::with_default_types(),
@@ -57,7 +57,7 @@ fn derived_destructuring_requires_predecessor_termination() {
         );
         sources.populate_boot_lib();
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         infer_from_sources(
             &sources,
             Symbols::with_default_types(),
@@ -121,7 +121,7 @@ fn script_ref_pattern_as_cast_is_rejected() {
         sources.push_back("test.reds", source);
         sources.populate_boot_lib();
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         infer_from_sources(
             &sources,
             Symbols::with_default_types(),
@@ -162,7 +162,7 @@ fn script_ref_pattern_as_cast_is_rejected() {
     );
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(
         &sources,
         Symbols::with_default_types(),
@@ -301,7 +301,7 @@ fn script_ref_pattern_as_cast_is_rejected() {
     );
     native_sources.populate_boot_lib();
     let native_interner = TypeInterner::default();
-    let mut native_reporter = CompileErrorReporter::default();
+    let mut native_reporter = DiagnosticReporter::default();
     let modules = redscript_compiler_frontend::parse_files(&native_sources, &mut native_reporter);
     let evaluator = redscript_compiler_frontend::Evaluator::from_modules(&modules);
     let policy =

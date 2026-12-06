@@ -3,7 +3,7 @@ use redscript_community_ast::Span;
 
 use super::{DiagnosticContext, DiagnosticPass};
 use crate::visitor::Visitor;
-use crate::{CompileErrorReporter, Diagnostic, LoweredFunction, Symbols, ir, types};
+use crate::{Diagnostic, DiagnosticReporter, LoweredFunction, Symbols, ir, types};
 
 #[derive(Debug, Default)]
 pub struct NonExhaustiveEnumSwitch;
@@ -13,7 +13,7 @@ impl DiagnosticPass for NonExhaustiveEnumSwitch {
         &self,
         ctx: &DiagnosticContext<'_, 'ctx>,
         func: &LoweredFunction<'ctx>,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     ) {
         let mut visitor = EnumSwitchVisitor {
             symbols: ctx.symbols,
@@ -25,7 +25,7 @@ impl DiagnosticPass for NonExhaustiveEnumSwitch {
 
 struct EnumSwitchVisitor<'a, 'ctx> {
     symbols: &'a Symbols<'ctx>,
-    reporter: &'a mut CompileErrorReporter<'ctx>,
+    reporter: &'a mut DiagnosticReporter<'ctx>,
 }
 
 impl<'ctx> EnumSwitchVisitor<'_, 'ctx> {

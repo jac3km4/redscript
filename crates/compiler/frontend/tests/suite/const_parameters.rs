@@ -1,8 +1,8 @@
 use redscript_community_ast::{self as ast, SourceMap};
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, DiagnosticLevel, Evaluator, SemanticPolicy, Shared, Symbols,
-    TypeInterner, parse_files, process_sources_with_policy,
+    DiagnosticLevel, DiagnosticReporter, Evaluator, SemanticPolicy, Shared, Symbols, TypeInterner,
+    parse_files, process_sources_with_policy,
 };
 
 fn check(source: &str, expected: &[&str]) {
@@ -57,7 +57,7 @@ fn check_level_with_boot(
     }
     let file = sources.push_back("const.reds", source);
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
     let evaluator = Evaluator::from_modules(&modules);
@@ -296,7 +296,7 @@ fn const_relaxations_are_independent_and_file_local_in_both_orders() {
             let relaxed = sources.push_back("relaxed.reds", format!("func Relaxed{body}"));
             let strict = sources.push_back("strict.reds", format!("func Strict{body}"));
             let interner = TypeInterner::default();
-            let mut reporter = CompileErrorReporter::default();
+            let mut reporter = DiagnosticReporter::default();
             let mut modules = parse_files(&sources, &mut reporter);
             assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
             if reverse {
@@ -420,7 +420,7 @@ fn const_methods_enforce_readonly_this_in_community_policy() {
         "class Item { private let value: Int32; public const func Write() { this.value = 1; } }",
     );
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
     let evaluator = Evaluator::from_modules(&modules);
@@ -455,7 +455,7 @@ fn const_fields_are_enforced_in_community_policy() {
         "class Item { public const let value: Int32; public func Write() { this.value = 1; } }",
     );
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
     let evaluator = Evaluator::from_modules(&modules);
@@ -481,7 +481,7 @@ fn override_const_compatibility_is_enforced_in_community_policy() {
         sources.populate_boot_lib();
         let file = sources.push_back("const.reds", source);
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let modules = parse_files(&sources, &mut reporter);
         assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
         let evaluator = Evaluator::from_modules(&modules);
@@ -586,7 +586,7 @@ fn const_write_diagnostic_messages() {
     sources.populate_boot_lib();
     sources.push_back("const.reds", source);
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
     let evaluator = Evaluator::from_modules(&modules);

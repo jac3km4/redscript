@@ -3,7 +3,7 @@
 //! With `parallel` disabled this is a plain `Iterator::map`, so the result
 //! keeps the exact input order in both configurations.
 
-use crate::{CompileErrorReporter, Diagnostic};
+use crate::{Diagnostic, DiagnosticReporter};
 
 /// Runs `check` on every item, then drains each item's diagnostics into
 /// `reporter` in input order.
@@ -15,7 +15,7 @@ use crate::{CompileErrorReporter, Diagnostic};
 pub(crate) fn report_ordered<'ctx, T, F>(
     items: Vec<T>,
     check: F,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
 ) where
     T: Send,
     F: Fn(T) -> Vec<Diagnostic<'ctx>> + Send + Sync,
@@ -36,7 +36,7 @@ pub(crate) fn report_ordered<'ctx, T, F>(
 pub(crate) fn report_ordered<'ctx, T, F>(
     items: Vec<T>,
     check: F,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
 ) where
     F: Fn(T) -> Vec<Diagnostic<'ctx>>,
 {

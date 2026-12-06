@@ -1,4 +1,4 @@
-use crate::{CompileErrorReporter, FunctionId, LoweredFunction, Symbols};
+use crate::{DiagnosticReporter, FunctionId, LoweredFunction, Symbols};
 
 mod constant_condition;
 mod dead_store;
@@ -37,7 +37,7 @@ pub trait DiagnosticPass {
         &self,
         ctx: &DiagnosticContext<'_, 'ctx>,
         func: &LoweredFunction<'ctx>,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     );
 }
 
@@ -47,6 +47,6 @@ pub trait DiagnosticPass: Sync {
         &self,
         ctx: &DiagnosticContext<'_, 'ctx>,
         func: &LoweredFunction<'ctx>,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     );
 }

@@ -2,7 +2,7 @@ use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::pass::UnforwardedWrapMethod;
 use redscript_compiler_frontend::{
-    Aggregate, AggregateFlags, CompileErrorReporter, FieldMap, FunctionType, Method, MethodFlags,
+    Aggregate, AggregateFlags, DiagnosticReporter, FieldMap, FunctionType, Method, MethodFlags,
     MethodMap, Symbols, Type, TypeDef, TypeInterner, TypeSchema, infer_from_sources, predef,
 };
 
@@ -47,7 +47,7 @@ fn run(source: &str) -> Vec<(String, String)> {
         TypeDef::new([], TypeSchema::Aggregate(aggregate.into()), []),
     );
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     assert!(
         reporter.reported().is_empty(),
@@ -55,7 +55,7 @@ fn run(source: &str) -> Vec<(String, String)> {
         reporter.reported()
     );
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     unit.run_diagnostics(&symbols, &[&UnforwardedWrapMethod], &mut reporter);
     let source_file = sources.get(file).expect("fixture source is registered");
     reporter

@@ -1,7 +1,7 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Diagnostic, LoweredCompilationUnit, Symbols, Type, TypeInterner,
+    Diagnostic, DiagnosticReporter, LoweredCompilationUnit, Symbols, Type, TypeInterner,
     infer_from_sources, ir, predef,
 };
 
@@ -14,7 +14,7 @@ fn infer<'ctx>(
     Vec<Diagnostic<'ctx>>,
 ) {
     sources.populate_boot_lib();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(
         sources,
         Symbols::with_default_types(),
@@ -665,7 +665,7 @@ fn static_array_sizes_above_u32_max_are_rejected() {
     );
     let interner = TypeInterner::default();
     let evaluator = Evaluator::from_modules([&module]);
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     process_sources(
         [module],
         Symbols::with_default_types(),

@@ -1,5 +1,5 @@
 use super::{DiagnosticContext, DiagnosticPass};
-use crate::{CompileErrorReporter, Diagnostic, LoweredFunction, Type, ir, predef};
+use crate::{Diagnostic, DiagnosticReporter, LoweredFunction, Type, ir, predef};
 
 #[derive(Debug, Default)]
 pub struct MissingReturn;
@@ -9,7 +9,7 @@ impl DiagnosticPass for MissingReturn {
         &self,
         ctx: &DiagnosticContext<'_, 'ctx>,
         func: &LoweredFunction<'ctx>,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     ) {
         // Only bodies that exist are lowered, so native declarations never
         // reach this pass.

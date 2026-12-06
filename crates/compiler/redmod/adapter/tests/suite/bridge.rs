@@ -1,5 +1,5 @@
 use redscript_community_ast::{self as ast, FileId};
-use redscript_compiler_frontend::{CompileErrorReporter, Symbols, TypeInterner, ir};
+use redscript_compiler_frontend::{DiagnosticReporter, Symbols, TypeInterner, ir};
 use redscript_redmod_adapter::{
     AdaptedModule, CapabilityError, Error, parse_file, parse_file_with_metadata,
 };
@@ -333,7 +333,7 @@ fn grouped_locals_and_plain_blocks_keep_function_scope_and_execution_order() {
         assert_eq!(&source[span.start as usize..span.end as usize], name.0);
     }
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, _, errors) = redscript_redmod_adapter::process_sources(
         [module],
         [],
@@ -515,7 +515,7 @@ fn hint_metadata_reaches_symbols_and_capability_failures_isolate_files() {
         }]
     ));
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols, errors) = redscript_redmod_adapter::process_sources(
         good.into_iter().chain(bad),
         [],

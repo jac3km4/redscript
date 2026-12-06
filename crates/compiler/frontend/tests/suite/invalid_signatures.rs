@@ -1,6 +1,6 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Evaluator, FunctionType, LoweredCompilationUnit, Symbols, Type,
+    DiagnosticReporter, Evaluator, FunctionType, LoweredCompilationUnit, Symbols, Type,
     TypeInterner, parse_files, predef, process_sources_with_policy,
 };
 
@@ -13,7 +13,7 @@ fn check(
         sources.push_back(*path, *source);
     }
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
     let evaluator = Evaluator::from_modules(&modules);

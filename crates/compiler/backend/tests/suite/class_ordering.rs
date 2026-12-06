@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use redscript_compiler_api::ast::SourceMap;
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry, TypeId};
 use redscript_compiler_backend::CompilationInputs;
-use redscript_compiler_frontend::{CompileErrorReporter, TypeInterner, infer_from_sources};
+use redscript_compiler_frontend::{DiagnosticReporter, TypeInterner, infer_from_sources};
 use redscript_io::{
     Class, ClassFlags, Definition, Function, IndexedDefinition, ScriptBundle, Type, TypeIndex,
     TypeKind, Visibility,
@@ -379,7 +379,7 @@ fn resolved_class_names(files: &[(&str, &str)]) -> Vec<String> {
     let (symbols, _) = CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
         .unwrap()
         .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, _) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
 
@@ -412,7 +412,7 @@ fn compile_with(
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
 

@@ -112,7 +112,7 @@ fn compound_receivers_stay_at_their_expression_sites() {
         })
         .collect::<Vec<_>>();
     let interner = TypeInterner::default();
-    let mut reporter = redscript_compiler_frontend::CompileErrorReporter::default();
+    let mut reporter = redscript_compiler_frontend::DiagnosticReporter::default();
     let (_, _, errors) = redscript_redmod_adapter::process_sources(
         parsed,
         dependencies,

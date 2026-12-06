@@ -2,9 +2,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use redscript_community_ast::SourceMap;
-use redscript_compiler_api::{
-    CompileErrorReporter, Diagnostic, SourceMapExt, Symbols, TypeInterner,
-};
+use redscript_compiler_api::{Diagnostic, DiagnosticReporter, SourceMapExt, Symbols, TypeInterner};
 use redscript_compiler_frontend::infer_from_sources;
 
 fn bounded(test: impl FnOnce() + Send + 'static) {
@@ -27,7 +25,7 @@ fn any_ref_roots_the_hierarchy_and_ordinary_classes_derive_from_scriptable() {
             sources.push_back("root.reds", root);
             sources.push_back("child.reds", "class Child {}");
             let interner = TypeInterner::default();
-            let mut reporter = CompileErrorReporter::default();
+            let mut reporter = DiagnosticReporter::default();
             let (_, symbols) = infer_from_sources(
                 &sources,
                 Symbols::with_default_types(),
@@ -87,7 +85,7 @@ fn serializable_is_the_optional_global_root() {
                 "class Child {} func Upcast(value: Child) -> ISerializable { return value; }",
             );
             let interner = TypeInterner::default();
-            let mut reporter = CompileErrorReporter::default();
+            let mut reporter = DiagnosticReporter::default();
             let (_, symbols) = infer_from_sources(
                 &sources,
                 Symbols::with_default_types(),
@@ -135,7 +133,7 @@ fn module_scoped_serializable_is_an_ordinary_class() {
         "module Example\npublic class ISerializable {}",
     );
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, symbols) = infer_from_sources(
         &sources,
         Symbols::with_default_types(),
@@ -198,7 +196,7 @@ fn cycles_in_ancestors_terminate_in_any_module_order() {
                     sources.push_back(format!("class{index}.reds"), declarations[index]);
                 }
                 let interner = TypeInterner::default();
-                let mut reporter = CompileErrorReporter::default();
+                let mut reporter = DiagnosticReporter::default();
                 let (_, symbols) = infer_from_sources(
                     &sources,
                     Symbols::with_default_types(),
@@ -258,7 +256,7 @@ fn explicit_root_cycles_are_still_diagnosed_with_optional_root() {
                     sources.push_back("serializable.reds", "native class ISerializable {}");
                 }
                 let interner = TypeInterner::default();
-                let mut reporter = CompileErrorReporter::default();
+                let mut reporter = DiagnosticReporter::default();
                 let (_, symbols) = infer_from_sources(
                     &sources,
                     Symbols::with_default_types(),

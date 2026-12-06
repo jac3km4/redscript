@@ -227,7 +227,7 @@ mod tests {
         sources.push_back("present.reds", "module Test.Present\n");
         sources.push_back("duplicate.reds", "module Test.Present\n");
         sources.push_back("unnamed.reds", "");
-        let mut reporter = crate::CompileErrorReporter::default();
+        let mut reporter = crate::DiagnosticReporter::default();
         let modules = crate::parse_files(&sources, &mut reporter);
         assert!(reporter.reported().is_empty());
         let evaluator = Evaluator::from_modules(&modules);

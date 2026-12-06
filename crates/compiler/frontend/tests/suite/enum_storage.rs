@@ -1,6 +1,6 @@
 use redscript_community_ast::{EnumStorage, SourceMap};
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Diagnostic, Symbols, TypeInterner, infer_from_sources,
+    Diagnostic, DiagnosticReporter, Symbols, TypeInterner, infer_from_sources,
 };
 
 #[test]
@@ -21,7 +21,7 @@ fn explicit_storage_boundaries_and_queries() {
         );
 
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, symbols) = infer_from_sources(
             &sources,
             Symbols::with_default_types(),
@@ -80,7 +80,7 @@ fn invalid_storage_and_explicit_and_increment_overflow() {
         let sources = SourceMap::new();
         sources.push_back("enum.reds", format!("enum E: {storage} {{ A }}"));
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         infer_from_sources(
             &sources,
             Symbols::with_default_types(),
@@ -108,7 +108,7 @@ fn invalid_storage_and_explicit_and_increment_overflow() {
         let sources = SourceMap::new();
         sources.push_back("enum.reds", format!("enum E: {storage} {{ A = {value}l }}"));
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         infer_from_sources(
             &sources,
             Symbols::with_default_types(),
@@ -139,7 +139,7 @@ fn invalid_storage_and_explicit_and_increment_overflow() {
             format!("enum E: {storage} {{ A = {max}l, B }}"),
         );
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         infer_from_sources(
             &sources,
             Symbols::with_default_types(),

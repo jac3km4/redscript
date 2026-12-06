@@ -1,5 +1,5 @@
 use redscript_community_ast::SourceMap;
-use redscript_compiler_frontend::{CompileErrorReporter, Symbols, TypeInterner};
+use redscript_compiler_frontend::{DiagnosticReporter, Symbols, TypeInterner};
 use redscript_redmod_adapter::{Error, SemanticError, parse_file_with_metadata, process_sources};
 
 fn check(source: &str) -> Vec<Error> {
@@ -8,7 +8,7 @@ fn check(source: &str) -> Vec<Error> {
     let (parsed, errors) = parse_file_with_metadata(source, file);
     assert!(errors.is_empty(), "{errors:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, _, errors) = process_sources(
         [parsed.unwrap()],
         [],
@@ -91,7 +91,7 @@ fn mixed_source_override_contracts_follow_the_child_dialect() {
             redscript_community_parser::parse_module(community, community_file);
         assert!(errors.is_empty(), "{errors:?}");
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, _, errors) = process_sources(
             [parsed.unwrap()],
             [dependency.unwrap()],
@@ -129,7 +129,7 @@ fn native_narrowing_preserves_implicit_visibility_and_call_site_access() {
     let (parsed, errors) = parse_file_with_metadata(source, file);
     assert!(errors.is_empty(), "{errors:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, symbols, errors) = process_sources(
         [parsed.unwrap()],
         [],

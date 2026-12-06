@@ -4,7 +4,7 @@ use redscript_community_ast::SourceMap;
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, LoweredCompilationUnit, Symbols, TypeInterner,
+    DiagnosticReporter, LoweredCompilationUnit, Symbols, TypeInterner,
 };
 use redscript_io::{
     Class, ClassFlags, Function, IndexedDefinition, Instr, ScriptBundle, Visibility,
@@ -29,7 +29,7 @@ pub fn analyze<R>(
         &Symbols<'ctx>,
         &'ctx TypeInterner,
         &[Error],
-        &CompileErrorReporter<'ctx>,
+        &DiagnosticReporter<'ctx>,
     ) -> R,
 ) -> R {
     let sources = sources(dependencies);
@@ -46,7 +46,7 @@ pub fn analyze<R>(
         })
         .collect::<Vec<_>>();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols, errors) = process_sources(
         parsed,
         dependencies,
@@ -89,7 +89,7 @@ pub fn compile(
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols, errors) =
         process_sources(parsed, dependencies, symbols, &mut reporter, &interner);
     assert!(errors.is_empty(), "{errors:?}");

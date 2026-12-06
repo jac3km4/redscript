@@ -2,7 +2,7 @@ use redscript_compiler_api::ast::SourceMap;
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, MonoType, Symbols, Type, TypeInterner, TypeSchema, infer_from_sources,
+    DiagnosticReporter, MonoType, Symbols, Type, TypeInterner, TypeSchema, infer_from_sources,
     predef,
 };
 use redscript_io::{Class, ClassFlags, Definition, ScriptBundle, TypeKind, Visibility};
@@ -34,7 +34,7 @@ fn primitives_emit_and_reload_without_changing_identity_or_duplicating_types() {
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
     mappings

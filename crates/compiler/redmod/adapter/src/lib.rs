@@ -18,7 +18,7 @@ use hashbrown::HashSet;
 pub use policy::{ArrayOperation, array_operations};
 use redscript_community_ast::{FileId, SourceModule, Span};
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Diagnostic, Evaluator, LowerError, LoweredCompilationUnit, QueryTarget,
+    Diagnostic, DiagnosticReporter, Evaluator, LowerError, LoweredCompilationUnit, QueryTarget,
     Shared, Symbols, TypeInterner,
 };
 pub use semantic::SemanticError;
@@ -208,7 +208,7 @@ pub fn parse_file_with_metadata(
 ///
 /// Array-prefix safety is diagnosed once on resolved IR. Only the diagnostics
 /// emitted by the current analysis are considered, so reusing a
-/// [`CompileErrorReporter`] across calls cannot re-promote earlier failures.
+/// [`DiagnosticReporter`] across calls cannot re-promote earlier failures.
 fn collect_unsafe_array_capabilities(
     diagnostics: &[Diagnostic<'_>],
     files: &[FileId],
@@ -298,7 +298,7 @@ pub fn process_sources<'ctx>(
     modules: impl IntoIterator<Item = AdaptedModule<'ctx>>,
     dependencies: impl IntoIterator<Item = SourceModule<'ctx>>,
     symbols: Symbols<'ctx>,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
     interner: &'ctx TypeInterner,
 ) -> (LoweredCompilationUnit<'ctx>, Symbols<'ctx>, Vec<Error>) {
     let mut errors = Vec::new();
@@ -338,7 +338,7 @@ pub fn process_sources_for_query<'ctx>(
     modules: impl IntoIterator<Item = AdaptedModule<'ctx>>,
     dependencies: impl IntoIterator<Item = SourceModule<'ctx>>,
     symbols: Symbols<'ctx>,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
     interner: &'ctx TypeInterner,
     target: QueryTarget,
 ) -> (LoweredCompilationUnit<'ctx>, Symbols<'ctx>, Vec<Error>) {

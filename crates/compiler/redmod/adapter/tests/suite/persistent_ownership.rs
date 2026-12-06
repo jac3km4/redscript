@@ -1,5 +1,5 @@
 use redscript_community_ast::SourceMap;
-use redscript_compiler_frontend::{CompileErrorReporter, Symbols, TypeInterner};
+use redscript_compiler_frontend::{DiagnosticReporter, Symbols, TypeInterner};
 use redscript_redmod_adapter::{Error, SemanticError, parse_file_with_metadata, process_sources};
 
 fn check(source: &str) -> Vec<Error> {
@@ -8,7 +8,7 @@ fn check(source: &str) -> Vec<Error> {
     let (parsed, errors) = parse_file_with_metadata(source, file);
     assert!(errors.is_empty(), "{errors:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, _, errors) = process_sources(
         [parsed.unwrap()],
         [],
@@ -92,7 +92,7 @@ fn cross_file_descendants_obey_ownership() {
         modules.push(parsed.unwrap());
     }
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, _, errors) = process_sources(
         modules,
         [],
@@ -121,7 +121,7 @@ fn source_defined_patch_targets_remain_rejected() {
     let (parsed, errors) = parse_file_with_metadata(source, file);
     assert!(errors.is_empty(), "{errors:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     process_sources(
         [parsed.unwrap()],
         [],
@@ -147,7 +147,7 @@ fn descendants_still_cannot_read_private_persistent_fields() {
     let (parsed, errors) = parse_file_with_metadata(source, file);
     assert!(errors.is_empty(), "{errors:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, _, errors) = process_sources(
         [parsed.unwrap()],
         [],
@@ -180,7 +180,7 @@ fn persistent_ceiling_is_native_source_and_owner_local() {
     let (dependency, errors) = redscript_community_parser::parse_module(community, community_file);
     assert!(errors.is_empty(), "{errors:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, _, errors) = process_sources(
         [parsed.unwrap()],
         [dependency.unwrap()],

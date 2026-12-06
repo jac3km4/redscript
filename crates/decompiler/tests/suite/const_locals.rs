@@ -3,7 +3,7 @@ use redscript_community_ast::SourceMap;
 use redscript_community_formatter::{FormatCtx, FormatSettings, SyntaxOps};
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
 use redscript_compiler_backend::CompilationInputs;
-use redscript_compiler_frontend::{CompileErrorReporter, TypeInterner, infer_from_sources};
+use redscript_compiler_frontend::{DiagnosticReporter, TypeInterner, infer_from_sources};
 use redscript_decompiler::{Settings, decompile_function};
 use redscript_io::{Class, ClassFlags, IndexedDefinition, ScriptBundle, Visibility};
 
@@ -51,7 +51,7 @@ fn compile(source: &str) -> Vec<u8> {
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     assert!(
         reporter.reported().is_empty(),

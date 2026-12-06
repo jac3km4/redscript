@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use redscript_community_ast::{self as ast, SourceMap};
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Evaluator, LoweredCompilationUnit, QualifiedName, Symbols, TypeInterner,
+    DiagnosticReporter, Evaluator, LoweredCompilationUnit, QualifiedName, Symbols, TypeInterner,
     parse_files, process_sources,
 };
 use redscript_redmod_transpiler::{
@@ -20,7 +20,7 @@ fn analyze<'ctx>(
 ) {
     let selected = sources.files().map(|(id, _)| id).collect::<Vec<_>>();
     sources.populate_boot_lib();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(sources, &mut reporter);
     let (unit, symbols) = process_sources(
         modules.clone(),
@@ -364,7 +364,7 @@ fn value_assignments_are_exported_as_nested_expressions_with_source_mappings() {
     sources.populate_boot_lib();
     let file = sources.push_back("assignment.reds", source);
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     let module = modules
         .iter()
@@ -886,7 +886,7 @@ fn wrapper_original_uses_resolved_alias_and_hygienic_names() {
     };
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     let (dependencies, modules): (Vec<_>, Vec<_>) = modules
         .into_iter()

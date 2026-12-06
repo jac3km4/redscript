@@ -1,7 +1,7 @@
 use redscript_community_ast::{self as ast, SourceMap};
 use redscript_compiler_api::TypeFlagRegistry;
 use redscript_compiler_backend::CompilationInputs;
-use redscript_compiler_frontend::{CompileErrorReporter, TypeInterner};
+use redscript_compiler_frontend::{DiagnosticReporter, TypeInterner};
 use redscript_io::{IndexedDefinition, ScriptBundle};
 use redscript_redmod_adapter::{CapabilityError, Error, parse_file_with_metadata, process_sources};
 
@@ -114,7 +114,7 @@ fn observed_mutable_float_preserves_explicit_const_and_flags() {
         let (parsed, errors) = parse_file_with_metadata(&source, file);
         assert!(errors.is_empty(), "{errors:?}");
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, symbols, errors) = process_sources(
             parsed,
             [],
@@ -380,7 +380,7 @@ fn profile_label_and_field_profile_have_distinct_paths() {
     assert!(errors.is_empty(), "{errors:?}");
     let parsed = parsed.unwrap();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, symbols, errors) = process_sources(
         [parsed],
         [],

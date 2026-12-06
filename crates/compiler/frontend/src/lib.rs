@@ -46,13 +46,13 @@ type IndexSet<K, S = hashbrown::DefaultHashBuilder> = indexmap::IndexSet<K, S>;
 type FrozenIndexSet<K, S = hashbrown::DefaultHashBuilder> = elsa::FrozenIndexSet<K, S>;
 
 pub type TypeScope<'scope, 'ctx> = IndexMap<&'ctx str, TypeRef<'scope, 'ctx>>;
-pub type CompileErrorReporter<'ctx> = Reporter<Diagnostic<'ctx>>;
+pub type DiagnosticReporter<'ctx> = Reporter<Diagnostic<'ctx>>;
 type LowerReporter<'id> = Reporter<LowerError<'id>>;
 
 pub fn infer_from_sources<'ctx>(
     sources: &'ctx ast::SourceMap,
     symbols: Symbols<'ctx>,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
     interner: &'ctx TypeInterner,
 ) -> (LoweredCompilationUnit<'ctx>, Symbols<'ctx>) {
     let mods = parse_files(sources, reporter);
@@ -63,7 +63,7 @@ pub fn infer_from_sources<'ctx>(
 
 pub fn parse_files<'ctx>(
     sources: &'ctx ast::SourceMap,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
 ) -> Vec<ast::SourceModule<'ctx>> {
     let (module, errs) = parser::parse_modules(sources.files().map(|(id, f)| (id, f.source())));
     reporter.report_many(errs);
@@ -73,7 +73,7 @@ pub fn parse_files<'ctx>(
 pub fn parse_file<'ctx>(
     id: ast::FileId,
     file: &'ctx ast::File,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
 ) -> Option<ast::SourceModule<'ctx>> {
     let (module, errs) = parser::parse_module(file.source(), id);
     reporter.report_many(errs);
@@ -88,7 +88,7 @@ pub fn parse_file<'ctx>(
 /// recovered from a module without a span.
 pub fn parse_files_with_ids<'ctx>(
     sources: &'ctx ast::SourceMap,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
 ) -> Vec<(ast::FileId, ast::SourceModule<'ctx>)> {
     let results = parallel::map_ordered(sources.files().collect(), |(id, file)| {
         (id, parser::parse_module(file.source(), id))
@@ -107,7 +107,7 @@ pub fn process_sources<'ctx>(
     modules: impl IntoIterator<Item = ast::SourceModule<'ctx>>,
     symbols: Symbols<'ctx>,
     evaluator: Evaluator<'ctx>,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
     interner: &'ctx TypeInterner,
 ) -> (LoweredCompilationUnit<'ctx>, Symbols<'ctx>) {
     process_sources_with_policy(modules, symbols, evaluator, reporter, interner, &[])
@@ -128,7 +128,7 @@ pub fn process_sources_with_policy<'ctx>(
     modules: impl IntoIterator<Item = ast::SourceModule<'ctx>>,
     symbols: Symbols<'ctx>,
     evaluator: Evaluator<'ctx>,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
     interner: &'ctx TypeInterner,
     policies: &[(ast::FileId, Shared<SemanticPolicy>)],
 ) -> (LoweredCompilationUnit<'ctx>, Symbols<'ctx>) {
@@ -155,7 +155,7 @@ pub fn process_sources_for_query<'ctx>(
     modules: impl IntoIterator<Item = ast::SourceModule<'ctx>>,
     symbols: Symbols<'ctx>,
     evaluator: Evaluator<'ctx>,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
     interner: &'ctx TypeInterner,
     target: QueryTarget,
 ) -> (LoweredCompilationUnit<'ctx>, Symbols<'ctx>) {
@@ -177,7 +177,7 @@ pub fn process_sources_for_query_with_policy<'ctx>(
     modules: impl IntoIterator<Item = ast::SourceModule<'ctx>>,
     symbols: Symbols<'ctx>,
     evaluator: Evaluator<'ctx>,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
     interner: &'ctx TypeInterner,
     policies: &[(ast::FileId, Shared<SemanticPolicy>)],
     target: QueryTarget,
@@ -208,7 +208,7 @@ fn analyze<'ctx>(
     modules: impl IntoIterator<Item = ast::SourceModule<'ctx>>,
     symbols: Symbols<'ctx>,
     evaluator: Evaluator<'ctx>,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
     interner: &'ctx TypeInterner,
     policies: &[(ast::FileId, Shared<SemanticPolicy>)],
     finish: Finish,

@@ -1,7 +1,7 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    Aggregate, AggregateFlags, CompileErrorReporter, Symbols, Type, TypeApp, TypeDef, TypeInterner,
+    Aggregate, AggregateFlags, DiagnosticReporter, Symbols, Type, TypeApp, TypeDef, TypeInterner,
     TypeSchema, expr_type, infer_from_sources, ir, predef,
 };
 
@@ -14,20 +14,19 @@ fn diagnostic_codes(source: &str) -> Vec<String> {
     let interner = TypeInterner::default();
 
     let mut symbols = Symbols::with_default_types();
-    let serializable = TypeDef::new(
-        [],
-        TypeSchema::Aggregate(Aggregate::default().into()),
-        [],
-    );
+    let serializable = TypeDef::new([], TypeSchema::Aggregate(Aggregate::default().into()), []);
     symbols.add_type(predef::ISERIALIZABLE, serializable);
 
     let resource = interner.intern("CResource");
     let mut aggregate = Aggregate::default();
     aggregate.set_flags(AggregateFlags::new().with_is_native(true));
     aggregate.set_base(Some(TypeApp::nullary(predef::ISERIALIZABLE)));
-    symbols.add_type(resource, TypeDef::new([], TypeSchema::Aggregate(aggregate.into()), []));
+    symbols.add_type(
+        resource,
+        TypeDef::new([], TypeSchema::Aggregate(aggregate.into()), []),
+    );
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     drop(infer_from_sources(
         &sources,
         symbols,
@@ -124,7 +123,7 @@ fn unconstrained_null_types_materialize_to_the_serializable_root() {
         TypeDef::new([], TypeSchema::Aggregate(Aggregate::default().into()), []),
     );
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     let diagnostics = reporter.into_reported();
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
@@ -145,8 +144,12 @@ fn unconstrained_null_types_materialize_to_the_serializable_root() {
     assert_eq!(trailing_type("Local"), Type::nullary(predef::ISERIALIZABLE));
     // An array literal with no element hint keeps `Nothing` as its element
     // type; the synthetic `AnyRef` upper bound never reaches the query result.
-    assert_eq!(trailing_type("Array"), Type::app(predef::ARRAY, [Type::Nothing]));
+    assert_eq!(
+        trailing_type("Array"),
+        Type::app(predef::ARRAY, [Type::Nothing])
+    );
 }
+
 #[test]
 fn null_conditional_joins_a_strong_sibling_and_coerces_to_weak() {
     let codes = diagnostic_codes(

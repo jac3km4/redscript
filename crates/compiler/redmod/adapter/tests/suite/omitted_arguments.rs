@@ -1,7 +1,7 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
 use redscript_compiler_backend::CompilationInputs;
-use redscript_compiler_frontend::{CompileErrorReporter, TypeInterner};
+use redscript_compiler_frontend::{DiagnosticReporter, TypeInterner};
 use redscript_io::{Class, ClassFlags, IndexedDefinition, Instr, ScriptBundle, Visibility};
 use redscript_redmod_adapter::{parse_file_with_metadata, process_sources};
 
@@ -37,7 +37,7 @@ fn compile_dialect(source: &str, expected: &[&str], community: bool) -> ScriptBu
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = if let Some(parsed) = parsed {
         let (unit, symbols, errors) =
             process_sources(parsed, dependencies, symbols, &mut reporter, &interner);

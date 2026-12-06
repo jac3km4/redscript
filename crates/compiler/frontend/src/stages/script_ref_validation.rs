@@ -2,14 +2,14 @@ use redscript_community_ast::Span;
 
 use crate::ir::Visitor;
 use crate::{
-    CompileErrorReporter, Diagnostic, FunctionType, LoweredCompilationUnit, LoweredFunction,
-    RefType, Symbols, ir,
+    Diagnostic, DiagnosticReporter, FunctionType, LoweredCompilationUnit, LoweredFunction, RefType,
+    Symbols, ir,
 };
 
 pub(super) fn validate<'ctx>(
     unit: &LoweredCompilationUnit<'ctx>,
     symbols: &Symbols<'ctx>,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
 ) {
     let functions = unit
         .functions_with_ids()
@@ -28,7 +28,7 @@ fn check_function<'ctx>(
     func_type: &FunctionType<'ctx>,
     symbols: &Symbols<'ctx>,
 ) -> Vec<Diagnostic<'ctx>> {
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     if func_type
         .return_type()
         .strip_ref()
@@ -46,7 +46,7 @@ fn check_function<'ctx>(
 
 struct ScriptRefValidator<'a, 'ctx> {
     symbols: &'a Symbols<'ctx>,
-    reporter: &'a mut CompileErrorReporter<'ctx>,
+    reporter: &'a mut DiagnosticReporter<'ctx>,
 }
 
 impl<'ctx> Visitor<'ctx> for ScriptRefValidator<'_, 'ctx> {

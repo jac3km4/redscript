@@ -1,6 +1,6 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
-use redscript_compiler_frontend::{CompileErrorReporter, Symbols, TypeInterner, infer_from_sources};
+use redscript_compiler_frontend::{DiagnosticReporter, Symbols, TypeInterner, infer_from_sources};
 
 fn diagnostic_codes(files: &[(&str, &str)]) -> Vec<String> {
     let sources = SourceMap::new();
@@ -9,7 +9,7 @@ fn diagnostic_codes(files: &[(&str, &str)]) -> Vec<String> {
         sources.push_back(*path, *source);
     }
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     drop(infer_from_sources(
         &sources,
         Symbols::with_default_types(),

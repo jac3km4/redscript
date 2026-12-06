@@ -1,7 +1,7 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Evaluator, SemanticPolicy, Shared, Symbols, TypeInterner, parse_files,
+    DiagnosticReporter, Evaluator, SemanticPolicy, Shared, Symbols, TypeInterner, parse_files,
     process_sources_with_policy,
 };
 
@@ -22,7 +22,7 @@ fn community_covariance_preserves_static_returns_and_canonical_slots() {
     ",
     );
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     let evaluator = Evaluator::from_modules(&modules);
     let (_, symbols) = process_sources_with_policy(
@@ -80,7 +80,7 @@ fn community_rejects_widening_and_unsupported_return_representations() {
             ),
         );
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let modules = parse_files(&sources, &mut reporter);
         let evaluator = Evaluator::from_modules(&modules);
         process_sources_with_policy(
@@ -121,7 +121,7 @@ fn override_visibility_and_static_advice_follow_child_and_call_site_policy() {
             "func CommunityRun() { Child.Static(); }",
         );
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let modules = parse_files(&sources, &mut reporter);
         let evaluator = Evaluator::from_modules(&modules);
         let policy = Shared::new(SemanticPolicy {
@@ -179,7 +179,7 @@ fn const_script_ref_struct_covariant_returns_are_allowed_and_enforced_readonly()
         sources.populate_boot_lib();
         sources.push_back("covariant_script_ref.reds", source);
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let modules = parse_files(&sources, &mut reporter);
         let evaluator = Evaluator::from_modules(&modules);
         process_sources_with_policy(

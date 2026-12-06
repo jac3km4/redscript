@@ -187,7 +187,7 @@ fn fix_block<'ctx>(
 #[cfg(test)]
 mod tests {
     use redscript_community_ast::SourceMap;
-    use redscript_compiler_frontend::{CompileErrorReporter, Symbols, TypeInterner};
+    use redscript_compiler_frontend::{DiagnosticReporter, Symbols, TypeInterner};
 
     use super::*;
 
@@ -199,7 +199,7 @@ mod tests {
         let (parsed, errors) = crate::parse_file_with_metadata(source, file);
         assert!(errors.is_empty(), "{errors:?}");
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (mut unit, _, mut errors) = crate::process_sources(
             parsed,
             [],

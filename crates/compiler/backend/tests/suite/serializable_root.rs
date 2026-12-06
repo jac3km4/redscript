@@ -2,7 +2,7 @@ use redscript_compiler_api::ast::SourceMap;
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Symbols, Type, TypeInterner, infer_from_sources, ir, predef,
+    DiagnosticReporter, Symbols, Type, TypeInterner, infer_from_sources, ir, predef,
 };
 use redscript_io::{
     Class, ClassFlags, Function, FunctionFlags, Parameter, ParameterFlags, ScriptBundle,
@@ -41,7 +41,7 @@ fn is_defined_accepts_any_ref_without_serializable() {
         "func Check(value: IScriptable) -> Bool = IsDefined(value);",
     );
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, symbols) = infer_from_sources(
         &sources,
         Symbols::with_default_types(),
@@ -69,12 +69,7 @@ fn assert_root(symbols: &Symbols<'_>) {
             .id(),
         predef::ISERIALIZABLE,
     );
-    assert!(
-        symbols[predef::ANY_REF]
-            .schema()
-            .base_type()
-            .is_none()
-    );
+    assert!(symbols[predef::ANY_REF].schema().base_type().is_none());
 }
 
 #[test]
@@ -187,7 +182,7 @@ fn identical_final_native_is_a_methods_on_both_roots_are_unambiguous() {
                     .0,
                 CompilationInputs::load_without_mapping(&bundle, &interner, &flags).unwrap(),
             ] {
-                let mut reporter = CompileErrorReporter::default();
+                let mut reporter = DiagnosticReporter::default();
                 infer_from_sources(&invalid_sources, symbols.clone(), &mut reporter, &interner);
                 assert!(
                     matches!(
@@ -197,7 +192,7 @@ fn identical_final_native_is_a_methods_on_both_roots_are_unambiguous() {
                     "{:?}",
                     reporter.reported()
                 );
-                let mut reporter = CompileErrorReporter::default();
+                let mut reporter = DiagnosticReporter::default();
                 let (_, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
                 assert!(
                     reporter.reported().is_empty(),
@@ -265,7 +260,7 @@ fn root_reconciliation_does_not_hide_distinct_overloads_or_static_methods() {
     let symbols =
         CompilationInputs::load_without_mapping(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
     for name in ["IsA", "Check"] {
@@ -308,7 +303,7 @@ fn source_added_root_methods_keep_covariant_clone_returns() {
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
     for root in [predef::ISCRIPTABLE, predef::ISERIALIZABLE] {
@@ -413,7 +408,7 @@ fn roots_can_be_split_between_source_and_binary() {
                  let _: Bool = IsDefined(variant);
              }",
         );
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
         assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
         assert_root(&symbols);
@@ -442,7 +437,7 @@ fn boot_intrinsics_use_any_ref_regardless_of_binary_roots() {
         "func Check(value: ISerializable) -> Bool = IsDefined(value);",
     );
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
     assert_root(&symbols);

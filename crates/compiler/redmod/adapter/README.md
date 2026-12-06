@@ -22,7 +22,7 @@ not current-HEAD validation or semantic-accuracy scores.
   neither applies plans nor replaces metadata-aware processing.
 - Syntax/bridge failures exclude whole modules; partial declaration harvesting is
   not implemented. Check parsing errors, adapter processing errors **and** the
-  shared `CompileErrorReporter`. Conditional/post-resolution errors can accompany
+  shared `DiagnosticReporter`. Conditional/post-resolution errors can accompany
   returned recovery IR; never treat that IR as target-valid.
 - Supply already-parsed community dependencies and the usual boot library.
   Policies apply only to native source files, not their community dependencies.

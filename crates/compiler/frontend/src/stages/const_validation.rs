@@ -4,8 +4,8 @@ use redscript_community_ast::Span;
 use crate::diagnostic::ConstWriteAction;
 use crate::ir::Visitor;
 use crate::{
-    CompileErrorReporter, Diagnostic, LoweredCompilationUnit, Param, RefType, SemanticPolicy,
-    Shared, Symbols, Type, TypeApp, TypeId, ir, predef,
+    Diagnostic, DiagnosticReporter, LoweredCompilationUnit, Param, RefType, SemanticPolicy, Shared,
+    Symbols, Type, TypeApp, TypeId, ir, predef,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -45,7 +45,7 @@ pub(super) fn validate<'policy, 'ctx>(
     unit: &LoweredCompilationUnit<'ctx>,
     symbols: &Symbols<'ctx>,
     policy: impl Fn(Span) -> &'policy SemanticPolicy,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
 ) {
     let mut functions = Vec::new();
     for (id, function) in unit.functions_with_ids() {
@@ -73,7 +73,7 @@ fn check_function<'ctx>(
     symbols: &Symbols<'ctx>,
     func_policy: &SemanticPolicy,
 ) -> Vec<Diagnostic<'ctx>> {
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let mut readonly: HashMap<_, _> = params
         .iter()
         .enumerate()
@@ -185,7 +185,7 @@ struct ConstWrites<'a, 'ctx> {
     script_ref_captures: HashSet<ir::Local>,
     initializers: HashMap<ir::Local, Span>,
     policy: &'a SemanticPolicy,
-    reporter: &'a mut CompileErrorReporter<'ctx>,
+    reporter: &'a mut DiagnosticReporter<'ctx>,
 }
 
 impl<'ctx> ConstWrites<'_, 'ctx> {
@@ -353,7 +353,8 @@ impl<'ctx> ConstWrites<'_, 'ctx> {
     fn mutable_type(&self, typ: &Type<'ctx>) -> bool {
         typ.ref_type().is_some()
             || typ.upper_bound().is_some_and(|typ| {
-                typ.id() == predef::ARRAY || typ.id() == predef::STATIC_ARRAY
+                typ.id() == predef::ARRAY
+                    || typ.id() == predef::STATIC_ARRAY
                     || self
                         .symbols
                         .get_type(typ.id())

@@ -3,7 +3,7 @@ use redscript_community_ast::Span;
 
 use super::{DiagnosticContext, DiagnosticPass};
 use crate::visitor::Visitor;
-use crate::{CompileErrorReporter, Diagnostic, LoweredFunction, ir};
+use crate::{Diagnostic, DiagnosticReporter, LoweredFunction, ir};
 
 #[derive(Debug, Default)]
 pub struct DeadStore;
@@ -13,7 +13,7 @@ impl DiagnosticPass for DeadStore {
         &self,
         _ctx: &DiagnosticContext<'_, 'ctx>,
         func: &LoweredFunction<'ctx>,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     ) {
         let mut collector = LocalCollector::default();
         for local in &func.locals {
@@ -63,7 +63,7 @@ impl<'ctx> Visitor<'ctx> for LocalCollector<'ctx> {
 }
 
 struct DeadStoreVisitor<'a, 'ctx> {
-    reporter: &'a mut CompileErrorReporter<'ctx>,
+    reporter: &'a mut DiagnosticReporter<'ctx>,
     user_locals: HashSet<ir::Local>,
     captured: HashSet<ir::Local>,
     names: HashMap<ir::Local, Option<&'ctx str>>,

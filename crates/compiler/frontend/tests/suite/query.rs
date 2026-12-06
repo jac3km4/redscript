@@ -1,7 +1,7 @@
 use redscript_community_ast::{SourceMap, Span};
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Evaluator, LoweredCompilationUnit, LoweredFunction, PolyType, QueryError,
+    DiagnosticReporter, Evaluator, LoweredCompilationUnit, LoweredFunction, PolyType, QueryError,
     QueryTarget, Shared, Symbols, Type, TypeInterner, expr_type, infer_from_sources, ir,
     parse_files, predef, process_sources_for_query,
 };
@@ -13,7 +13,7 @@ fn lower<'ctx>(
     interner: &'ctx TypeInterner,
 ) -> (LoweredCompilationUnit<'ctx>, Symbols<'ctx>) {
     sources.populate_boot_lib();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let result = infer_from_sources(
         sources,
         Symbols::with_default_types(),
@@ -530,11 +530,11 @@ fn assert_query_parity(sources: &SourceMap) {
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(sources, &mut reporter);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (full_unit, full_symbols) = infer_from_sources(
         sources,
         Symbols::with_default_types(),
@@ -550,7 +550,7 @@ fn assert_query_parity(sources: &SourceMap) {
     assert!(!spans.is_empty(), "fixture should lower some functions");
 
     for span in spans {
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let evaluator = Evaluator::from_modules(&modules);
         let (query_unit, query_symbols) = process_sources_for_query(
             modules.clone(),
@@ -656,7 +656,7 @@ fn query_lowering_isolates_the_target_file() {
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
 
@@ -666,7 +666,7 @@ fn query_lowering_isolates_the_target_file() {
         .source()
         .find("return 2")
         .unwrap() as u32;
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let evaluator = Evaluator::from_modules(&modules);
     let (unit, _) = process_sources_for_query(
         modules.clone(),
@@ -704,13 +704,13 @@ fn querying_outside_any_function_lowers_nothing() {
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
 
     // The class header is outside every function body, so nothing is lowered.
     let header_pos = sources.get(file).unwrap().source().find("Holder").unwrap() as u32;
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let evaluator = Evaluator::from_modules(&modules);
     let (unit, _) = process_sources_for_query(
         modules.clone(),
@@ -780,7 +780,7 @@ fn query_at<'ctx>(
     interner: &'ctx TypeInterner,
     target: QueryTarget,
 ) -> (LoweredCompilationUnit<'ctx>, Symbols<'ctx>) {
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let evaluator = Evaluator::from_modules(modules);
     let result = process_sources_for_query(
         modules.iter().cloned(),
@@ -805,10 +805,10 @@ fn query_targets_respect_span_bounds_and_lower_enclosing_closures() {
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (full_unit, full_symbols) = infer_from_sources(
         &sources,
         Symbols::with_default_types(),
@@ -859,7 +859,7 @@ fn forked_interner_and_cloned_symbols_support_repeated_query_reuse() {
     base_sources.push_back("base.reds", "class Base { public let value: Int32; }");
     base_sources.populate_boot_lib();
     let base_interner = Shared::new(TypeInterner::default());
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, base_symbols) = infer_from_sources(
         &base_sources,
         Symbols::with_default_types(),
@@ -879,7 +879,7 @@ fn forked_interner_and_cloned_symbols_support_repeated_query_reuse() {
 
     for _ in 0..2 {
         let child_interner = TypeInterner::fork(&base_interner);
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let modules = parse_files(&snap_sources, &mut reporter);
         assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
         let (unit, _) = query_at(&modules, base_symbols.clone(), &child_interner, target);

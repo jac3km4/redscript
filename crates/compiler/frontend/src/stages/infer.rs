@@ -15,7 +15,7 @@ use crate::diagnostic::pass::{DiagnosticContext, DiagnosticPass};
 use crate::lower::{Env, Lower};
 use crate::symbols::FreeFunctionIndexes;
 use crate::{
-    CompileErrorReporter, FieldId, FieldIndex, FreeFunction, FreeFunctionIndex, FunctionIndex,
+    DiagnosticReporter, FieldId, FieldIndex, FreeFunction, FreeFunctionIndex, FunctionIndex,
     FunctionType, IndexMap, IndexSet, MethodId, PolyType, Shared, Symbols, Type, TypeId, TypeRef,
     TypeScope, ir,
 };
@@ -51,7 +51,7 @@ impl<'scope, 'ctx> TypeInference<'scope, 'ctx> {
     pub fn finish(
         mut self,
         scope: &'scope Scope<'_, 'ctx>,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     ) -> (LoweredCompilationUnit<'ctx>, Symbols<'ctx>) {
         let mut modules = mem::take(&mut self.modules);
         let wraps = self.register_wrap_aliases(&mut modules);
@@ -86,7 +86,7 @@ impl<'scope, 'ctx> TypeInference<'scope, 'ctx> {
         mut self,
         scope: &'scope Scope<'_, 'ctx>,
         target: QueryTarget,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     ) -> (LoweredCompilationUnit<'ctx>, Symbols<'ctx>) {
         let mut modules = mem::take(&mut self.modules);
         // `@wrapMethod` aliases and their global indices span every module, so
@@ -117,7 +117,7 @@ impl<'scope, 'ctx> TypeInference<'scope, 'ctx> {
     fn merge_modules(
         &self,
         lowered: Vec<LoweredModule<'ctx>>,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     ) -> LoweredCompilationUnit<'ctx> {
         let mut compiled = LoweredCompilationUnit::default();
         for module in lowered {
@@ -248,7 +248,7 @@ fn lower_module<'m, 'ctx>(
     target: Option<QueryTarget>,
 ) -> LoweredModule<'ctx> {
     let mut out = LoweredModule::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let scope = scope.push(module.type_scope, module.func_scope);
 
     if target.is_none() {
@@ -557,7 +557,7 @@ fn lower_patch_method<'ctx>(
     env: Env<'_, 'ctx>,
     symbols: &Symbols<'ctx>,
     span: Span,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
 ) -> LoweredFunction<'ctx> {
     let sym = &symbols[id];
     let this_t = sym
@@ -589,7 +589,7 @@ fn function_builder<'ctx>(
     this_type: Option<PolyType<'ctx>>,
     context: Option<TypeId<'ctx>>,
     symbols: &Symbols<'ctx>,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
     span: Span,
 ) -> LoweredFunction<'ctx> {
     let this = this_type.map(|lt| ir::LocalInfo::new(ir::Local::This, None, lt, None));
@@ -658,7 +658,7 @@ fn lower_constant<'ctx>(
     expr: &Spanned<ast::SourceExpr<'ctx>>,
     env: &Env<'_, 'ctx>,
     symbols: &Symbols<'ctx>,
-    reporter: &mut CompileErrorReporter<'ctx>,
+    reporter: &mut DiagnosticReporter<'ctx>,
 ) -> Option<ir::Const<'ctx>> {
     let field = &symbols[id];
     let (expr, errors) = Lower::constant(expr, env, PolyType::from_type(field.type_()), symbols);
@@ -1029,7 +1029,7 @@ impl<'ctx> LoweredCompilationUnit<'ctx> {
         &self,
         symbols: &Symbols<'ctx>,
         passes: &[&'static dyn DiagnosticPass],
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     ) {
         if passes.is_empty() {
             return;
@@ -1039,7 +1039,7 @@ impl<'ctx> LoweredCompilationUnit<'ctx> {
         crate::parallel::report_ordered(
             functions,
             |(id, func)| {
-                let mut local = CompileErrorReporter::default();
+                let mut local = DiagnosticReporter::default();
                 let ctx = DiagnosticContext { id, symbols };
                 for pass in passes {
                     pass.run(&ctx, func, &mut local);

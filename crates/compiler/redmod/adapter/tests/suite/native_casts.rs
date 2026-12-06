@@ -1,7 +1,7 @@
 use redscript_community_ast::{SourceMap, Span};
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, LoweredCompilationUnit, Symbols, TypeInterner, ir,
+    DiagnosticReporter, LoweredCompilationUnit, Symbols, TypeInterner, ir,
 };
 use redscript_redmod_adapter::{parse_file_with_metadata, process_sources};
 
@@ -30,7 +30,7 @@ fn analyze(
         dependencies.reverse();
     }
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols, errors) = process_sources(
         parsed,
         dependencies,

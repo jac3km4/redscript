@@ -85,7 +85,7 @@ fn compound_reads_stay_inline_and_round_trip() {
         })
         .collect::<Vec<_>>();
     let interner = TypeInterner::default();
-    let mut reporter = redscript_compiler_frontend::CompileErrorReporter::default();
+    let mut reporter = redscript_compiler_frontend::DiagnosticReporter::default();
     let (_, _, errors) = redscript_redmod_adapter::process_sources(
         parsed,
         dependencies,

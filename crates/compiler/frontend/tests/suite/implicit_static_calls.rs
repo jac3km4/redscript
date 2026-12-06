@@ -1,8 +1,8 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Evaluator, SemanticPolicy, Shared, Symbols, TypeInterner, ir,
-    parse_files, process_sources_with_policy,
+    DiagnosticReporter, Evaluator, SemanticPolicy, Shared, Symbols, TypeInterner, ir, parse_files,
+    process_sources_with_policy,
 };
 
 #[test]
@@ -19,7 +19,7 @@ fn named_module_implicit_static_calls_keep_resolved_parent_identity() {
          }",
     );
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     let evaluator = Evaluator::from_modules(&modules);
     let (unit, symbols) = process_sources_with_policy(
@@ -83,7 +83,7 @@ fn local_receivers_shadow_types_only_with_implicit_members() {
              }",
         );
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let modules = parse_files(&sources, &mut reporter);
         let evaluator = Evaluator::from_modules(&modules);
         let (unit, symbols) = process_sources_with_policy(

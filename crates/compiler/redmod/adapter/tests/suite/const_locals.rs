@@ -1,6 +1,6 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
-use redscript_compiler_frontend::{CompileErrorReporter, Symbols, TypeInterner};
+use redscript_compiler_frontend::{DiagnosticReporter, Symbols, TypeInterner};
 use redscript_redmod_adapter::{parse_file_with_metadata, process_sources};
 
 fn check(body: &str, expected: &[&str]) {
@@ -22,7 +22,7 @@ fn check(body: &str, expected: &[&str]) {
         })
         .collect::<Vec<_>>();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, _, errors) = process_sources(
         parsed,
         dependencies,

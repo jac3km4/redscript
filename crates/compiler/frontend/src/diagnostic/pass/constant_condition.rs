@@ -2,7 +2,7 @@ use redscript_community_ast::Span;
 
 use super::{DiagnosticContext, DiagnosticPass};
 use crate::visitor::Visitor;
-use crate::{CompileErrorReporter, Diagnostic, LoweredFunction, ir};
+use crate::{Diagnostic, DiagnosticReporter, LoweredFunction, ir};
 
 #[derive(Debug, Default)]
 pub struct ConstantCondition;
@@ -12,7 +12,7 @@ impl DiagnosticPass for ConstantCondition {
         &self,
         _ctx: &DiagnosticContext<'_, 'ctx>,
         func: &LoweredFunction<'ctx>,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     ) {
         let mut visitor = ConstantConditionVisitor { reporter };
         visitor.visit_block(&func.block);
@@ -20,7 +20,7 @@ impl DiagnosticPass for ConstantCondition {
 }
 
 struct ConstantConditionVisitor<'a, 'ctx> {
-    reporter: &'a mut CompileErrorReporter<'ctx>,
+    reporter: &'a mut DiagnosticReporter<'ctx>,
 }
 
 impl<'ctx> ConstantConditionVisitor<'_, 'ctx> {

@@ -3,9 +3,9 @@ use std::env;
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    Aggregate, AggregateFlags, CompileErrorReporter, Diagnostic, DiagnosticLevel, Field,
-    FieldFlags, FunctionType, Method, MethodFlags, Param, ParamFlags, Symbols, Type, TypeDef,
-    TypeInterner, TypeSchema, infer_from_sources, ir, predef,
+    Aggregate, AggregateFlags, Diagnostic, DiagnosticLevel, DiagnosticReporter, Field, FieldFlags,
+    FunctionType, Method, MethodFlags, Param, ParamFlags, Symbols, Type, TypeDef, TypeInterner,
+    TypeSchema, infer_from_sources, ir, predef,
 };
 
 #[test]
@@ -20,7 +20,7 @@ fn annotations() {
         let sources = SourceMap::from_files([relative]).unwrap();
         sources.populate_boot_lib();
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, symbols) = infer_from_sources(
             &sources,
             annotation_symbols(&interner),
@@ -107,7 +107,7 @@ func Scripted() -> Int32 { return 3; }",
     );
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, _) = infer_from_sources(
         &sources,
         annotation_symbols(&interner),
@@ -140,7 +140,7 @@ fn intrinsic_annotations_are_reserved_for_the_boot_library() {
 func Fake(a: IScriptable) -> Bool",
         );
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, symbols) = infer_from_sources(
             &sources,
             annotation_symbols(&interner),
@@ -167,7 +167,7 @@ fn intrinsic_annotations_are_accepted_in_the_boot_library() {
     let sources = SourceMap::new();
     let boot = sources.populate_boot_lib();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, symbols) = infer_from_sources(
         &sources,
         annotation_symbols(&interner),
@@ -213,7 +213,7 @@ fn patch_diagnostic_codes(source: &str) -> Vec<&'static str> {
     let sources = SourceMap::new();
     sources.push_back("patch.reds", source);
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     infer_from_sources(
         &sources,
         annotation_symbols(&interner),

@@ -1,5 +1,5 @@
 use redscript_compiler_api::ast::SourceMap;
-use redscript_compiler_api::{CompileErrorReporter, SourceMapExt, TypeFlagRegistry, TypeInterner};
+use redscript_compiler_api::{DiagnosticReporter, SourceMapExt, TypeFlagRegistry, TypeInterner};
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::{Field, Symbols, infer_from_sources};
 use redscript_io::{Class, ClassFlags, IndexedDefinition, ScriptBundle, Visibility};
@@ -101,7 +101,7 @@ fn parameter_qualifiers_survive_emission_bundle_io_and_loading() {
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
     assert_parameter_symbol_flags(&symbols, &interner);
@@ -163,7 +163,7 @@ fn qualifiers_and_hints_survive_emission_and_loading() {
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
 
@@ -271,7 +271,7 @@ fn covariant_const_script_ref_struct_overrides_roundtrip() {
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
 

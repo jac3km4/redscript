@@ -1,5 +1,5 @@
 use redscript_compiler_api::ast::SourceMap;
-use redscript_compiler_api::{CompileErrorReporter, TypeFlagRegistry, TypeInterner};
+use redscript_compiler_api::{DiagnosticReporter, TypeFlagRegistry, TypeInterner};
 use redscript_compiler_backend::{AssembleError, CompilationInputs};
 use redscript_compiler_frontend::infer_from_sources;
 use redscript_io::{Class, ClassFlags, ScriptBundle, Visibility};
@@ -29,7 +29,7 @@ fn partial_units_fail_before_mutating_the_bundle() {
             CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
                 .unwrap()
                 .into_inner();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
         assert!(!reporter.reported().is_empty());
         let before = format!("{bundle:?}");

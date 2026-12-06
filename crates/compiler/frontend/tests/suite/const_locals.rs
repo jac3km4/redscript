@@ -1,8 +1,8 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, DiagnosticLevel, Evaluator, SemanticPolicy, Shared, Symbols,
-    TypeInterner, parse_files, process_sources_with_policy,
+    DiagnosticLevel, DiagnosticReporter, Evaluator, SemanticPolicy, Shared, Symbols, TypeInterner,
+    parse_files, process_sources_with_policy,
 };
 
 fn check(source: &str, expected: &[&str]) {
@@ -37,7 +37,7 @@ fn check_diagnostics(
     sources.populate_boot_lib();
     let file = sources.push_back("const.reds", source);
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
     let evaluator = Evaluator::from_modules(&modules);
@@ -324,7 +324,7 @@ fn local_rebinding_policy_is_file_local_in_both_orders() {
             "func Strict(v: V) { const x: V = v; x = v; x = v; const n: Int32 = 1; }",
         );
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let mut modules = parse_files(&sources, &mut reporter);
         assert!(reporter.reported().is_empty());
         if reverse {

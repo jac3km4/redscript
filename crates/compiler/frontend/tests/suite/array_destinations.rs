@@ -4,7 +4,7 @@ use redscript_compiler_frontend::ir::{
     Block, Const, Expr, LocalInfo, Stmt, TemporaryOwner, TemporaryPurpose,
 };
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Evaluator, SemanticPolicy, Shared, Symbols, TypeInterner, parse_files,
+    DiagnosticReporter, Evaluator, SemanticPolicy, Shared, Symbols, TypeInterner, parse_files,
     process_sources_with_policy,
 };
 
@@ -22,7 +22,7 @@ fn check(body: &str, policy: SemanticPolicy, inspect: impl FnOnce(&[LocalInfo<'_
     );
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     let evaluator = Evaluator::from_modules(&modules);
     let (unit, symbols) = process_sources_with_policy(

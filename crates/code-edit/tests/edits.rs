@@ -3,7 +3,7 @@ use std::{env, fs};
 use redscript_code_edit::{CodeEdit, TextEdit};
 use redscript_compiler_api::ast::SourceMap;
 use redscript_compiler_api::{
-    CompileErrorReporter, SourceMapExt, Symbols, TypeInterner, infer_from_sources,
+    DiagnosticReporter, SourceMapExt, Symbols, TypeInterner, infer_from_sources,
 };
 
 #[test]
@@ -20,7 +20,7 @@ fn code_edits() {
 
         let interner = TypeInterner::default();
         let symbols = Symbols::with_default_types();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
 
         let (_, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
 

@@ -4,7 +4,7 @@ use redscript_community_ast::{SourceMap, Span};
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, QueryTarget, Shared, Symbols, TypeInterner, expr_type, ir,
+    DiagnosticReporter, QueryTarget, Shared, Symbols, TypeInterner, expr_type, ir,
 };
 use redscript_io::{
     Class, ClassFlags, Function, FunctionFlags, ScriptBundle, Type, TypeKind, Visibility,
@@ -49,13 +49,9 @@ fn native_bundle() -> ScriptBundle<'static> {
         let name = bundle.cnames_mut().add(name);
         methods.push(
             bundle.define(
-                Function::new(
-                    name,
-                    Visibility::Public,
-                    FunctionFlags::default(),
-                )
-                .with_class(Some(parent))
-                .with_return_type(Some(return_type)),
+                Function::new(name, Visibility::Public, FunctionFlags::default())
+                    .with_class(Some(parent))
+                    .with_return_type(Some(return_type)),
             ),
         );
     }
@@ -106,7 +102,7 @@ fn query_lowering_matches_full_for_patches_and_redmod_loops() {
         .unwrap()
         .into_inner();
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (full_unit, full_symbols, errors) = process_sources(
         [parsed.clone()],
         [dependency.clone()],
@@ -124,7 +120,7 @@ fn query_lowering_matches_full_for_patches_and_redmod_loops() {
     assert!(!spans.is_empty(), "fixture should lower some functions");
 
     for span in spans {
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (query_unit, query_symbols, errors) = process_sources_for_query(
             [parsed.clone()],
             [dependency.clone()],
@@ -214,7 +210,7 @@ fn query_mode_promotes_unsafe_array_evaluation_like_full_mode() {
 
     let interner = TypeInterner::default();
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (full_unit, _, full_errors) = process_sources(
         [parsed.clone()],
         [dependency.clone()],
@@ -231,7 +227,7 @@ fn query_mode_promotes_unsafe_array_evaluation_like_full_mode() {
         .expect("fixture should lower a function")
         .span;
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, _, query_errors) = process_sources_for_query(
         [parsed.clone()],
         [dependency.clone()],
@@ -303,7 +299,7 @@ fn query_lowering_matches_full_across_multiple_files() {
         .unwrap()
         .into_inner();
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (full_unit, full_symbols, errors) = process_sources(
         [first.clone(), second.clone()],
         [dependency.clone()],
@@ -321,7 +317,7 @@ fn query_lowering_matches_full_across_multiple_files() {
     assert!(!spans.is_empty(), "fixture should lower some functions");
 
     for span in spans {
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (query_unit, query_symbols, errors) = process_sources_for_query(
             [first.clone(), second.clone()],
             [dependency.clone()],
@@ -408,7 +404,7 @@ fn query_targets_at_span_edges_and_redmod_loop_headers_lower_one_function() {
         .unwrap()
         .into_inner();
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (full_unit, _, errors) = process_sources(
         [parsed.clone()],
         [dependency.clone()],
@@ -435,7 +431,7 @@ fn query_targets_at_span_edges_and_redmod_loop_headers_lower_one_function() {
         .expect("control-flow rewriting should leave a loop statement");
 
     let query = |pos: u32| {
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (unit, _, errors) = process_sources_for_query(
             [parsed.clone()],
             [dependency.clone()],
@@ -490,7 +486,7 @@ fn forked_interner_and_cloned_symbols_support_repeated_query_mode() {
 
     let child_interner = TypeInterner::fork(&base_interner);
     for _ in 0..2 {
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (unit, _, errors) = process_sources_for_query(
             [parsed.clone()],
             std::iter::empty(),

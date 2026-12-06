@@ -2,7 +2,7 @@ use redscript_community_ast::{FileId, SourceMap};
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::pass::DiagnosticPass;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Diagnostic, LoweredCompilationUnit, Symbols, TypeInterner,
+    Diagnostic, DiagnosticReporter, LoweredCompilationUnit, Symbols, TypeInterner,
     infer_from_sources,
 };
 
@@ -15,14 +15,14 @@ pub fn analyze(
         FileId,
         &LoweredCompilationUnit<'ctx>,
         &Symbols<'ctx>,
-        &CompileErrorReporter<'ctx>,
+        &DiagnosticReporter<'ctx>,
     ),
 ) {
     let sources = SourceMap::new();
     sources.populate_boot_lib();
     let file = sources.push_back(path, source);
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(
         &sources,
         Symbols::with_default_types(),
@@ -83,7 +83,7 @@ fn with_reported_passes<R>(
     sources.populate_boot_lib();
     let file = sources.push_back(path, source);
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(
         &sources,
         Symbols::with_default_types(),
@@ -96,7 +96,7 @@ fn with_reported_passes<R>(
         reporter.reported()
     );
 
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     unit.run_diagnostics(&symbols, passes, &mut reporter);
     map(reporter.reported(), &sources, file)
 }

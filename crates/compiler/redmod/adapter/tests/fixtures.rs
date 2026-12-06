@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
-use redscript_compiler_frontend::{CompileErrorReporter, FunctionKind, Symbols, TypeInterner};
+use redscript_compiler_frontend::{DiagnosticReporter, FunctionKind, Symbols, TypeInterner};
 use redscript_redmod_adapter::{Error, parse_file_with_metadata, process_sources};
 
 fn write_error(output: &mut String, error: &Error) {
@@ -43,7 +43,7 @@ fn semantic_fixtures() {
             })
             .collect::<Vec<_>>();
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (unit, symbols, errors) = process_sources(
             parsed,
             dependencies,

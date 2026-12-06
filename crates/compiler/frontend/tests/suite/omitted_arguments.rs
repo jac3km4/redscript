@@ -1,7 +1,7 @@
 use redscript_community_ast::{self as ast, SourceMap};
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Evaluator, Symbols, TypeInterner, infer_from_sources, process_sources,
+    DiagnosticReporter, Evaluator, Symbols, TypeInterner, infer_from_sources, process_sources,
 };
 
 fn check(source: &str, expected: &[(&str, &str)]) {
@@ -9,7 +9,7 @@ fn check(source: &str, expected: &[(&str, &str)]) {
     let file = sources.push_back("omitted.reds", source);
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     infer_from_sources(
         &sources,
         Symbols::with_default_types(),
@@ -100,7 +100,7 @@ fn omitted_ast_is_not_an_ordinary_value() {
     let span = expr.1;
     let interner = TypeInterner::default();
     let evaluator = Evaluator::from_modules([&module]);
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     process_sources(
         [module],
         Symbols::with_default_types(),

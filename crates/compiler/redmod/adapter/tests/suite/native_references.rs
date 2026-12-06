@@ -1,7 +1,7 @@
 use redscript_community_ast::{SourceMap, Type};
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Diagnostic, LoweredCompilationUnit, Symbols, TypeInterner, ir,
+    Diagnostic, DiagnosticReporter, LoweredCompilationUnit, Symbols, TypeInterner, ir,
 };
 use redscript_redmod_adapter::{Error, SemanticError, parse_file_with_metadata, process_sources};
 
@@ -26,7 +26,7 @@ fn analyze(
         })
         .collect::<Vec<_>>();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols, errors) = process_sources(
         parsed,
         dependencies,
@@ -44,7 +44,7 @@ fn analyze(
     test(&unit, &symbols, &codes);
 }
 
-fn assert_const_write(reporter: &CompileErrorReporter<'_>, source: &str) {
+fn assert_const_write(reporter: &DiagnosticReporter<'_>, source: &str) {
     assert!(!reporter.reported().is_empty(), "{source}");
     assert!(
         reporter.reported().iter().all(|diagnostic| {
@@ -368,7 +368,7 @@ fn resolved_const_checks_cover_inherited_dependency_fields_and_out_calls() {
             })
             .collect::<Vec<_>>();
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, _, errors) = process_sources(
             parsed,
             dependencies,
@@ -406,7 +406,7 @@ fn const_ref_parameters_do_not_allow_writes() {
                 })
                 .collect::<Vec<_>>();
             let interner = TypeInterner::default();
-            let mut reporter = CompileErrorReporter::default();
+            let mut reporter = DiagnosticReporter::default();
             let (_, _, resolved) = process_sources(
                 parsed,
                 dependencies,

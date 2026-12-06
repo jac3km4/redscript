@@ -1,6 +1,6 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
-use redscript_compiler_frontend::{CompileErrorReporter, Symbols, TypeInterner, ir};
+use redscript_compiler_frontend::{DiagnosticReporter, Symbols, TypeInterner, ir};
 use redscript_redmod_adapter::{
     Error, SemanticError, array_operations, parse_file_with_metadata, process_sources,
 };
@@ -22,7 +22,7 @@ fn check(source: &str) -> (Vec<String>, usize) {
             module.unwrap()
         })
         .collect::<Vec<_>>();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, _, errors) = process_sources(
         [parsed.unwrap()],
         dependencies,
@@ -43,7 +43,7 @@ fn signed_minima_and_native_enum_values_survive_shared_lowering() {
     let (parsed, errors) = parse_file_with_metadata(source, file);
     assert!(errors.is_empty(), "{errors:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols, errors) = process_sources(
         parsed,
         [],
@@ -119,7 +119,7 @@ fn array_descriptors_cover_the_supported_members_and_boot_intrinsics() {
         module.unwrap()
     });
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, symbols, errors) = process_sources(
         [],
         dependencies,
@@ -234,7 +234,7 @@ fn bool_community_callbacks_are_compatible_with_events() {
     let (parsed, diagnostics) = parse_file_with_metadata(source, file);
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, _, errors) = process_sources(
         parsed,
         dependency,
@@ -294,7 +294,7 @@ fn module_conditions_use_dependencies_and_first_active_source_order() {
             modules.reverse();
         }
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (unit, _, errors) = process_sources(
             modules,
             dependency,
@@ -325,7 +325,7 @@ fn conditional_polarity_error_points_to_second_positive_version() {
     let (parsed, errors) = parse_file_with_metadata(source, file);
     assert!(errors.is_empty(), "{errors:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, _, errors) = process_sources(
         parsed,
         [],
@@ -359,7 +359,7 @@ fn an_unsupported_file_does_not_block_other_files() {
     let (good, _) = parse_file_with_metadata(good, good_id);
     let (bad, _) = parse_file_with_metadata(bad, bad_id);
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, _, errors) = process_sources(
         good.into_iter().chain(bad),
         [],
@@ -522,7 +522,7 @@ fn array_mapping_requires_a_real_intrinsic_symbol() {
     let (dependency, errors) = redscript_community_parser::parse_module(fake, dep);
     assert!(errors.is_empty(), "{errors:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, _, errors) = process_sources(
         [parsed.unwrap()],
         [dependency.unwrap()],
@@ -583,7 +583,7 @@ fn policy_is_per_source_and_dependency_order_independent() {
         let (module, errors) = parse_file_with_metadata(source, file);
         assert!(errors.is_empty(), "{errors:?}");
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, _, errors) = process_sources(
             [module.unwrap()],
             dependencies,
@@ -605,7 +605,7 @@ fn hoisted_defaults_do_not_reset_on_loop_entry() {
     let (parsed, errors) = parse_file_with_metadata(source, file);
     assert!(errors.is_empty(), "{errors:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, _, errors) = process_sources(
         [parsed.unwrap()],
         [],

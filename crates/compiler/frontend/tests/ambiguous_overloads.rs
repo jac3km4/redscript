@@ -1,5 +1,5 @@
 use redscript_community_ast::SourceMap;
-use redscript_compiler_api::{CompileErrorReporter, SourceMapExt, Symbols, TypeInterner};
+use redscript_compiler_api::{DiagnosticReporter, SourceMapExt, Symbols, TypeInterner};
 use redscript_compiler_frontend::infer_from_sources;
 
 #[test]
@@ -8,7 +8,7 @@ fn reports_matching_candidates_and_callee_span() {
         SourceMap::from_files(["tests/data/ambiguous-overloads/unrelated-classes.reds"]).unwrap();
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     infer_from_sources(
         &sources,
         Symbols::with_default_types(),

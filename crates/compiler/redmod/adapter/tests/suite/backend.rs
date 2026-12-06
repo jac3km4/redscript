@@ -2,7 +2,7 @@ use hashbrown::HashSet;
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
 use redscript_compiler_backend::CompilationInputs;
-use redscript_compiler_frontend::{CompileErrorReporter, TypeInterner};
+use redscript_compiler_frontend::{DiagnosticReporter, TypeInterner};
 use redscript_io::{FieldFlags, Function, IndexedDefinition, Instr, LocalFlags, ScriptBundle};
 
 use crate::support;
@@ -158,7 +158,7 @@ fn native_lazy_operators_preserve_flags_names_and_effect_order() {
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = redscript_compiler_frontend::infer_from_sources(
         &sources,
         symbols,
@@ -552,10 +552,7 @@ fn bracket_metadata_hints_and_field_flags_survive_bundle_io() {
                     "plain" => {
                         assert!(properties.is_empty());
                         assert_eq!(field.hint(), None);
-                        assert_eq!(
-                            field.flags(),
-                            FieldFlags::default().with_is_browsable(true)
-                        );
+                        assert_eq!(field.flags(), FieldFlags::default().with_is_browsable(true));
                     }
                     "member" => {
                         assert_eq!(properties, [("hint", "Property, not directive")]);

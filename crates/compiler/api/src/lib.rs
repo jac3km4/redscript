@@ -12,7 +12,7 @@ use redscript_compiler_frontend::pass::{
     NoOpStatement, NonExhaustiveEnumSwitch, UnforwardedWrapMethod, UnreachableCode, UnusedLocals,
 };
 pub use redscript_compiler_frontend::{
-    Aggregate, CompileErrorReporter, Diagnostic, DiagnosticLevel, Enum, Evaluator, Field, FieldId,
+    Aggregate, Diagnostic, DiagnosticLevel, DiagnosticReporter, Enum, Evaluator, Field, FieldId,
     FunctionType, LowerError, LoweredCompilationUnit, LoweredFunction, MethodId, PolyType,
     QueryError, QueryTarget, Symbols, TypeError, TypeId, TypeIndex, TypeInterner, TypeSchema,
     TypeScope, UnknownSource, expr_type, infer_from_sources, ir, parse_file, parse_files, pass,
@@ -56,7 +56,7 @@ impl<'ctx> CheckedSources<'ctx> {
         #[builder(default = DiagnosticLevel::ErrorAllowedAtRuntime)]
         fatal_diagnostic_level: DiagnosticLevel,
     ) -> Self {
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let modules = parse_files(sources, &mut reporter);
         Self::from_modules()
             .modules(modules)
@@ -80,7 +80,7 @@ impl<'ctx> CheckedSources<'ctx> {
         #[builder(default = DiagnosticLevel::ErrorAllowedAtRuntime)]
         fatal_diagnostic_level: DiagnosticLevel,
     ) -> Self {
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         reporter.report_many(parse_diagnostics);
         let evaluator = Evaluator::from_modules(&modules);
         let (unit, symbols) =
@@ -166,7 +166,7 @@ impl<'ctx> Compilation<'ctx> {
                 Ok((bundle, symbols, mappings))
             });
 
-            let mut reporter = CompileErrorReporter::default();
+            let mut reporter = DiagnosticReporter::default();
             let modules = parse_files(sources, &mut reporter);
             let parse_diagnostics = reporter.into_reported();
 
@@ -806,7 +806,7 @@ mod tests {
                     .diagnostics(passes)
                     .fatal_diagnostic_level(threshold)
                     .check();
-                let mut reporter = CompileErrorReporter::default();
+                let mut reporter = DiagnosticReporter::default();
                 let modules = parse_files(&sources, &mut reporter);
                 assert!(!reporter.reported().is_empty());
                 let from_modules = CheckedSources::from_modules()
@@ -856,7 +856,7 @@ mod tests {
         let sources = SourceMap::new();
         let file = sources.push_back("incomplete.reds", "func Test(");
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let modules = parse_files(&sources, &mut reporter);
         assert!(modules.is_empty());
         let expected = reporter
@@ -930,7 +930,7 @@ func Never() {}
         );
         let interner = TypeInterner::default();
         for include_empty in [true, false] {
-            let mut reporter = CompileErrorReporter::default();
+            let mut reporter = DiagnosticReporter::default();
             let mut modules = parse_files(&sources, &mut reporter);
             assert!(reporter.reported().is_empty());
             modules.retain(|module| {
@@ -1043,7 +1043,7 @@ func Never() {}
             CompilationInputs::load(&bundle, interner, &TypeFlagRegistry::default())
                 .unwrap()
                 .into_inner();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (unit, symbols) = infer_from_sources(sources, symbols, &mut reporter, interner);
         let diagnostics = Diagnostics::from(reporter.into_reported());
         assert!(

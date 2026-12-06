@@ -10,7 +10,7 @@ use redscript_community_ast::{
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::pass::UnusedLocals;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, LoweredCompilationUnit, LoweredFunction, QueryError, Symbols, Type,
+    DiagnosticReporter, LoweredCompilationUnit, LoweredFunction, QueryError, Symbols, Type,
     TypeInterner, expr_type, ir, parse_file,
 };
 use redscript_redmod_adapter::{Error, parse_file_with_metadata, process_sources};
@@ -459,7 +459,7 @@ fn run(root: &Path, output: &Path) -> io::Result<()> {
         );
     }
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let mut dependencies = Vec::new();
     let mut modules = Vec::new();
     let mut records = Vec::new();

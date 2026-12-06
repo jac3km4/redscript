@@ -1,5 +1,5 @@
 use redscript_community_ast::SourceMap;
-use redscript_compiler_frontend::{CompileErrorReporter, Symbols, TypeInterner};
+use redscript_compiler_frontend::{DiagnosticReporter, Symbols, TypeInterner};
 use redscript_redmod_adapter::{parse_file_with_metadata, process_sources};
 
 #[test]
@@ -20,7 +20,7 @@ fn invalid_override_signatures_and_base_candidates_do_not_generate_adapter_casca
         let (module, errors) = parse_file_with_metadata(&source, file);
         assert!(errors.is_empty(), "{errors:?}");
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, _, errors) = process_sources(
             module,
             [],
@@ -63,7 +63,7 @@ fn invalid_generic_arity_does_not_validate_override_or_body_contracts() {
                 [],
             ),
         );
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, _, errors) = process_sources(module, [], symbols, &mut reporter, &interner);
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(reporter.reported().len(), 1, "{:?}", reporter.reported());
@@ -86,7 +86,7 @@ fn invalid_explicit_returns_do_not_validate_override_or_body_contracts() {
         let (module, errors) = parse_file_with_metadata(&source, file);
         assert!(errors.is_empty(), "{errors:?}");
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, _, errors) = process_sources(
             module,
             [],

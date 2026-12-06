@@ -2,7 +2,7 @@ use redscript_community_ast::Span;
 
 use super::{DiagnosticContext, DiagnosticPass};
 use crate::visitor::Visitor;
-use crate::{CompileErrorReporter, Diagnostic, FunctionId, LoweredFunction, Symbols, ir};
+use crate::{Diagnostic, DiagnosticReporter, FunctionId, LoweredFunction, Symbols, ir};
 
 #[derive(Debug, Default)]
 pub struct UnforwardedWrapMethod;
@@ -12,7 +12,7 @@ impl DiagnosticPass for UnforwardedWrapMethod {
         &self,
         ctx: &DiagnosticContext<'_, 'ctx>,
         func: &LoweredFunction<'ctx>,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     ) {
         // `@replaceMethod` and ordinary methods intentionally skip the original.
         if !matches!(ctx.id, FunctionId::Wrapper(_)) {

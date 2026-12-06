@@ -2,7 +2,7 @@ use redscript_community_ast::Span;
 
 use super::{DiagnosticContext, DiagnosticPass};
 use crate::visitor::Visitor;
-use crate::{CompileErrorReporter, Diagnostic, LoweredFunction, ir};
+use crate::{Diagnostic, DiagnosticReporter, LoweredFunction, ir};
 
 #[derive(Debug, Default)]
 pub struct EmptyBranch;
@@ -12,7 +12,7 @@ impl DiagnosticPass for EmptyBranch {
         &self,
         _ctx: &DiagnosticContext<'_, 'ctx>,
         func: &LoweredFunction<'ctx>,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     ) {
         let mut visitor = BranchVisitor {
             reporter,
@@ -30,7 +30,7 @@ impl DiagnosticPass for NoOpStatement {
         &self,
         _ctx: &DiagnosticContext<'_, 'ctx>,
         func: &LoweredFunction<'ctx>,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     ) {
         let mut visitor = BranchVisitor {
             reporter,
@@ -47,7 +47,7 @@ enum Mode {
 }
 
 struct BranchVisitor<'a, 'ctx> {
-    reporter: &'a mut CompileErrorReporter<'ctx>,
+    reporter: &'a mut DiagnosticReporter<'ctx>,
     mode: Mode,
 }
 

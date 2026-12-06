@@ -1,5 +1,5 @@
 use redscript_community_ast::{EnumStorage, SourceMap};
-use redscript_compiler_frontend::{CompileErrorReporter, Symbols, TypeInterner};
+use redscript_compiler_frontend::{DiagnosticReporter, Symbols, TypeInterner};
 use redscript_redmod_adapter::{parse_file_with_metadata, process_sources};
 
 #[test]
@@ -26,7 +26,7 @@ fn native_storage_boundaries_and_mixed_dependency_queries() {
         assert!(errors.is_empty(), "{errors:?}");
 
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, symbols, errors) = process_sources(
             parsed,
             vec![dependency.unwrap()],
@@ -60,7 +60,7 @@ fn native_explicit_and_implicit_overflow_are_shared_diagnostics() {
         let (parsed, errors) = parse_file_with_metadata(source, file);
         assert!(errors.is_empty(), "{source}: {errors:?}");
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, _, errors) = process_sources(
             parsed,
             vec![],
@@ -84,7 +84,7 @@ fn native_explicit_and_implicit_overflow_are_shared_diagnostics() {
         let (parsed, errors) = parse_file_with_metadata(&source, file);
         assert!(errors.is_empty(), "{errors:?}");
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, _, errors) = process_sources(
             parsed,
             vec![],

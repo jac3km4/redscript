@@ -3,7 +3,7 @@ use redscript_community_ast::Span;
 
 use super::{DiagnosticContext, DiagnosticPass};
 use crate::visitor::Visitor;
-use crate::{CompileErrorReporter, Diagnostic, LoweredFunction, ir};
+use crate::{Diagnostic, DiagnosticReporter, LoweredFunction, ir};
 
 #[derive(Debug, Default)]
 pub struct UnusedLocals;
@@ -13,7 +13,7 @@ impl DiagnosticPass for UnusedLocals {
         &self,
         _ctx: &DiagnosticContext<'_, 'ctx>,
         func: &LoweredFunction<'ctx>,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     ) {
         let mut visitor = UnusedLocalVisitor::new(func);
         visitor.visit_block(&func.block);

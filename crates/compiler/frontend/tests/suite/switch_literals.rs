@@ -1,7 +1,7 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, LoweredCompilationUnit, Symbols, TypeInterner, infer_from_sources, ir,
+    DiagnosticReporter, LoweredCompilationUnit, Symbols, TypeInterner, infer_from_sources, ir,
 };
 
 fn analyze(
@@ -12,7 +12,7 @@ fn analyze(
     sources.populate_boot_lib();
     sources.push_back("switch.reds", source);
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(
         &sources,
         Symbols::with_default_types(),

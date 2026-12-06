@@ -1,5 +1,5 @@
 use redscript_compiler_api::ast::SourceMap;
-use redscript_compiler_api::{CompileErrorReporter, SourceMapExt, TypeFlagRegistry};
+use redscript_compiler_api::{DiagnosticReporter, SourceMapExt, TypeFlagRegistry};
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::{TypeInterner, infer_from_sources, ir};
 use redscript_io::{
@@ -45,8 +45,18 @@ fn native_bundle(argument_types: &[&'static str]) -> ScriptBundle<'static> {
             let argument = bundle.cnames_mut().add(argument_name);
             let receiver = bundle.cnames_mut().add("self");
             let parameters = [
-                Parameter::new(receiver, function_index, script_ref, ParameterFlags::default()),
-                Parameter::new(argument, function_index, argument_type, ParameterFlags::default()),
+                Parameter::new(
+                    receiver,
+                    function_index,
+                    script_ref,
+                    ParameterFlags::default(),
+                ),
+                Parameter::new(
+                    argument,
+                    function_index,
+                    argument_type,
+                    ParameterFlags::default(),
+                ),
             ]
             .map(|parameter| bundle.define(parameter));
             function.with_parameters(parameters)
@@ -97,7 +107,7 @@ fn patches_do_not_target_synthetic_static_forwarders() {
         "@replaceMethod(inkWidgetRef)
 func SetTintColor(value: Int32) -> Int32 { return value; }",
     );
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     drop(infer_from_sources(&sources, symbols, &mut reporter, &interner));
     let diagnostics = reporter.into_reported();
     assert!(
@@ -122,7 +132,7 @@ fn member_style_calls_resolve_to_an_overloaded_forwarder() {
         "forwarders.reds",
         "func Use(w: inkWidgetRef) -> Int32 { return w.SetTintColor(true); }",
     );
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     let diagnostics = reporter.into_reported();
     assert!(

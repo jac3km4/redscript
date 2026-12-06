@@ -949,7 +949,7 @@ mod query_tests {
 #[cfg(test)]
 mod prvalue_tests {
     use super::*;
-    use crate::{CompileErrorReporter, Evaluator, TypeInterner, parse_file, process_sources};
+    use crate::{DiagnosticReporter, Evaluator, TypeInterner, parse_file, process_sources};
 
     #[test]
     fn deref_and_struct_fields_propagate_prvalue_status() {
@@ -983,7 +983,7 @@ mod prvalue_tests {
             ",
         );
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let modules = [intrinsics, file]
             .into_iter()
             .map(|id| parse_file(id, sources.get(id).unwrap(), &mut reporter).unwrap())

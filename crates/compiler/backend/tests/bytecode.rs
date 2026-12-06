@@ -5,7 +5,7 @@ use std::path::Path;
 use indexmap::IndexSet;
 use redscript_compiler_api::ast::SourceMap;
 use redscript_compiler_api::{
-    CompileErrorReporter, Diagnostics, SourceMapExt, TypeFlagRegistry, TypeInterner,
+    DiagnosticReporter, Diagnostics, SourceMapExt, TypeFlagRegistry, TypeInterner,
 };
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::infer_from_sources;
@@ -168,7 +168,7 @@ fn intermediate_wrappers_preserve_const() {
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     let diagnostics = reporter.into_reported();
     assert_eq!(
@@ -198,7 +198,10 @@ fn intermediate_wrappers_preserve_const() {
         })
         .collect::<Vec<_>>();
     assert_eq!(wrappers.len(), 3, "{wrappers:?}");
-    assert!(wrappers.iter().all(|(_, is_const)| *is_const), "{wrappers:?}");
+    assert!(
+        wrappers.iter().all(|(_, is_const)| *is_const),
+        "{wrappers:?}"
+    );
 }
 
 fn data_path(relative: &str) -> std::path::PathBuf {
@@ -248,7 +251,7 @@ fn callback_overrides_added_method_and_reentrant_base() {
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     let diagnostics = reporter.into_reported();
     assert_eq!(
@@ -339,7 +342,7 @@ fn wrapped_callback_helpers_are_not_callbacks() {
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     let diagnostics = reporter.into_reported();
     assert_eq!(
@@ -395,7 +398,7 @@ fn compile_sources(
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(sources, symbols, &mut reporter, &interner);
     let diagnostics = reporter.into_reported();
     assert_eq!(
@@ -845,7 +848,7 @@ fn monomorphize(sources: &SourceMap, path: &Path) -> ScriptBundle<'static> {
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(sources, symbols, &mut reporter, &interner);
     let diagnostics = reporter.into_reported();
     assert_eq!(
@@ -893,7 +896,10 @@ fn any_ref_materializes_to_the_engine_root_in_bundles() {
     for def in bundle.definitions() {
         let name = &*bundle[def.name()];
         assert_ne!(name, "AnyRef", "synthetic AnyRef leaked into the bundle");
-        assert_ne!(name, "ref:AnyRef", "synthetic AnyRef leaked into the bundle");
+        assert_ne!(
+            name, "ref:AnyRef",
+            "synthetic AnyRef leaked into the bundle"
+        );
     }
 }
 
@@ -932,11 +938,7 @@ fn fixed_size_array_intrinsics_define_static_array_types() {
             _ => None,
         })
         .expect("missing static array type");
-    let TypeKind::StaticArray {
-        element_type,
-        size,
-    } = bundle[static_idx].kind()
-    else {
+    let TypeKind::StaticArray { element_type, size } = bundle[static_idx].kind() else {
         unreachable!()
     };
     assert_eq!(size, 3);
@@ -954,9 +956,9 @@ fn fixed_size_array_intrinsics_define_static_array_types() {
         "{instrs:?}"
     );
     assert!(
-        instrs.iter().any(
-            |instr| matches!(instr, Instr::StaticArrayFindFirst(idx) if *idx == static_idx)
-        ),
+        instrs
+            .iter()
+            .any(|instr| matches!(instr, Instr::StaticArrayFindFirst(idx) if *idx == static_idx)),
         "{instrs:?}"
     );
     assert!(
@@ -990,7 +992,9 @@ fn fixed_size_array_intrinsics_define_static_array_types() {
         .map(Result::unwrap)
         .collect::<Vec<_>>();
     assert!(
-        dynamic.iter().any(|instr| matches!(instr, Instr::ArraySize(_))),
+        dynamic
+            .iter()
+            .any(|instr| matches!(instr, Instr::ArraySize(_))),
         "{dynamic:?}"
     );
 }

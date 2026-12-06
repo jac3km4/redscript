@@ -1,8 +1,8 @@
 use redscript_community_ast::{self as ast, SourceMap, Span};
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Diagnostic, Evaluator, LowerError, LoweredCompilationUnit,
-    LoweredFunction, PolyType, SemanticPolicy, Shared, Symbols, TypeId, TypeInterner, ir,
-    parse_files, predef, process_sources, process_sources_with_policy,
+    Diagnostic, DiagnosticReporter, Evaluator, LowerError, LoweredCompilationUnit, LoweredFunction,
+    PolyType, SemanticPolicy, Shared, Symbols, TypeId, TypeInterner, ir, parse_files, predef,
+    process_sources, process_sources_with_policy,
 };
 
 fn analyze<'ctx>(
@@ -15,7 +15,7 @@ fn analyze<'ctx>(
     Symbols<'ctx>,
     Vec<Diagnostic<'ctx>>,
 ) {
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let mut modules = parse_files(sources, &mut reporter);
     assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
     if reverse {
@@ -77,7 +77,7 @@ fn shared_runtime_policies_keep_duplicate_precedence_and_scope_defaults() {
             (first, duplicate.clone()),
         ];
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let mut modules = parse_files(&sources, &mut reporter);
         assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
         if reverse {
@@ -232,7 +232,7 @@ fn default_policy_matches_the_original_entry_point() {
          func Bad() { if 1 {} let x: Missing; }",
     );
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     let evaluator = Evaluator::from_modules(&modules);
     let (expected, expected_symbols) = process_sources(

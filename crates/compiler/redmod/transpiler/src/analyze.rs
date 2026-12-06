@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use hashbrown::{HashMap, HashSet};
 use redscript_community_ast::{self as ast, FileId, Item, SourceMap, SourceModule};
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Evaluator, LoweredCompilationUnit, Symbols, TypeInterner,
+    DiagnosticReporter, Evaluator, LoweredCompilationUnit, Symbols, TypeInterner,
     parse_files_with_ids, process_sources,
 };
 
@@ -40,7 +40,7 @@ pub fn analyze_sources<'ctx>(
     symbols: Symbols<'ctx>,
     interner: &'ctx TypeInterner,
 ) -> std::result::Result<AnalyzedSources<'ctx>, Vec<TranspileDiagnostic>> {
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files_with_ids(sources, &mut reporter);
     // Do not attempt semantic analysis of recovered syntax.
     if reporter
@@ -317,7 +317,7 @@ mod tests {
         let sources = SourceMap::new();
         let file = sources.push_back("provenance.reds", source);
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (unit, _) = redscript_compiler_frontend::infer_from_sources(
             &sources,
             Symbols::with_default_types(),

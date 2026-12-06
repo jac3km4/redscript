@@ -4,7 +4,7 @@ use redscript_compiler_frontend::ir::{
     Block, Expr, InitializationKind as Kind, LocalInfo, LocalStorage, Stmt,
 };
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Evaluator, SemanticPolicy, Shared, Symbols, TypeInterner, parse_files,
+    DiagnosticReporter, Evaluator, SemanticPolicy, Shared, Symbols, TypeInterner, parse_files,
     process_sources_with_policy,
 };
 
@@ -20,7 +20,7 @@ fn check(body: &str, hoist: bool, inspect: impl FnOnce(&[LocalInfo<'_>], &Block<
     let file = sources.push_back("declarations.reds", source.clone());
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     assert!(reporter.reported().is_empty(), "{reporter:?}");
     let evaluator = Evaluator::from_modules(&modules);

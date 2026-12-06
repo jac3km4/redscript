@@ -235,7 +235,7 @@ fn roundtrip_restores_exact_signatures_and_temporary_argument_slots() {
             module.unwrap()
         })
         .collect::<Vec<_>>();
-    let mut reporter = redscript_compiler_frontend::CompileErrorReporter::default();
+    let mut reporter = redscript_compiler_frontend::DiagnosticReporter::default();
     let (unit, symbols, errors) = redscript_redmod_adapter::process_sources(
         parsed,
         dependencies,

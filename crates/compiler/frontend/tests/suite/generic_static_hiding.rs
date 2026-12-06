@@ -1,7 +1,7 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Symbols, TypeInterner, infer_from_sources, ir,
+    DiagnosticReporter, Symbols, TypeInterner, infer_from_sources, ir,
 };
 
 #[test]
@@ -23,7 +23,7 @@ fn static_hiding_compares_instantiated_base_parameters() {
             ),
         );
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (unit, symbols) = infer_from_sources(
             &sources,
             Symbols::with_default_types(),

@@ -1,5 +1,5 @@
 use redscript_community_ast::{Item, ItemQualifiers, SourceMap};
-use redscript_compiler_frontend::{CompileErrorReporter, Symbols, TypeInterner};
+use redscript_compiler_frontend::{DiagnosticReporter, Symbols, TypeInterner};
 use redscript_redmod_adapter::{CapabilityError, Error, parse_file_with_metadata, process_sources};
 
 #[test]
@@ -22,7 +22,7 @@ fn export_and_constexpr_are_analysis_only_function_modifiers() {
     assert_eq!(parsed.module.items[1].0.qualifiers, ItemQualifiers::empty());
     assert!(matches!(parsed.module.items[0].0.item, Item::Function(_)));
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, _, errors) = process_sources(
         [parsed],
         [],
@@ -46,7 +46,7 @@ fn virtual_methods_preserve_private_override_and_bodyless_void_semantics() {
     let (parsed, errors) = parse_file_with_metadata(source, file);
     assert!(errors.is_empty(), "{errors:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols, errors) = process_sources(
         parsed,
         [],

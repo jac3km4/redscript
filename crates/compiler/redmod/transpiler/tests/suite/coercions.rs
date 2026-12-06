@@ -66,7 +66,7 @@ fn roundtrip(source: &str) -> String {
             module.unwrap()
         })
         .collect::<Vec<_>>();
-    let mut reporter = redscript_compiler_frontend::CompileErrorReporter::default();
+    let mut reporter = redscript_compiler_frontend::DiagnosticReporter::default();
     let (unit, symbols, errors) = redscript_redmod_adapter::process_sources(
         parsed,
         dependencies,

@@ -3,7 +3,7 @@ use redscript_community_ast::Span;
 
 use super::{DiagnosticContext, DiagnosticPass};
 use crate::visitor::Visitor;
-use crate::{CompileErrorReporter, Diagnostic, FieldId, LoweredFunction, ir};
+use crate::{Diagnostic, DiagnosticReporter, FieldId, LoweredFunction, ir};
 
 #[derive(Debug, Default)]
 pub struct DuplicateSwitchCase;
@@ -13,7 +13,7 @@ impl DiagnosticPass for DuplicateSwitchCase {
         &self,
         _ctx: &DiagnosticContext<'_, 'ctx>,
         func: &LoweredFunction<'ctx>,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     ) {
         let mut visitor = DuplicateSwitchCaseVisitor { reporter };
         visitor.visit_block(&func.block);
@@ -21,7 +21,7 @@ impl DiagnosticPass for DuplicateSwitchCase {
 }
 
 struct DuplicateSwitchCaseVisitor<'a, 'ctx> {
-    reporter: &'a mut CompileErrorReporter<'ctx>,
+    reporter: &'a mut DiagnosticReporter<'ctx>,
 }
 
 /// Hashable identity of a constant case label. Floats are compared by their

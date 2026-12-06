@@ -692,7 +692,7 @@ mod tests {
         sources.populate_boot_lib();
         let file = sources.push_back("arrays.reds", source);
         let interner = TypeInterner::default();
-        let mut reporter = crate::CompileErrorReporter::default();
+        let mut reporter = crate::DiagnosticReporter::default();
         let (unit, symbols) = infer_from_sources(
             &sources,
             Symbols::with_default_types(),

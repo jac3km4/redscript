@@ -1,6 +1,6 @@
 use redscript_community_ast::{ConversionKind, SourceMap};
 use redscript_compiler_api::SourceMapExt;
-use redscript_compiler_frontend::{CompileErrorReporter, Symbols, TypeInterner};
+use redscript_compiler_frontend::{DiagnosticReporter, Symbols, TypeInterner};
 use redscript_redmod_adapter::{parse_file_with_metadata, process_sources};
 
 /// Optional installed-source inventory; no engine sources are redistributed.
@@ -86,7 +86,7 @@ fn providers_retain_conversion_intent_signatures_and_source_identity() {
             })
             .collect::<Vec<_>>();
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, symbols, errors) = process_sources(
             modules,
             dependencies,
@@ -169,7 +169,7 @@ fn conditional_conversions_keep_each_destination() {
         let (parsed, errors) = parse_file_with_metadata(&source, file);
         assert!(errors.is_empty(), "{errors:?}");
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, symbols, errors) = process_sources(
             parsed,
             [],
@@ -215,7 +215,7 @@ fn mixed_source_member_and_operator_conversions_are_not_dispatchable() {
             })
             .collect::<Vec<_>>();
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, _, errors) = process_sources(
             native,
             dependencies,
@@ -260,7 +260,7 @@ fn retained_conversions_dispatch_only_supported_native_providers() {
             })
             .collect::<Vec<_>>();
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, _, errors) = process_sources(
             [consumer.unwrap(), provider.unwrap()],
             dependencies,

@@ -1,7 +1,7 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
 use redscript_compiler_backend::CompilationInputs;
-use redscript_compiler_frontend::{CompileErrorReporter, TypeInterner};
+use redscript_compiler_frontend::{DiagnosticReporter, TypeInterner};
 use redscript_io::{
     Class, ClassFlags, Function, FunctionFlags, IndexedDefinition, Instr, ScriptBundle, Type,
     TypeKind, Visibility,
@@ -64,7 +64,7 @@ fn try_compile(source: &str) -> Result<Vec<u8>, Vec<String>> {
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols, errors) =
         process_sources(parsed, dependencies, symbols, &mut reporter, &interner);
     let errors: Vec<_> = errors

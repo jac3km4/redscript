@@ -1,7 +1,7 @@
 use hashbrown::HashMap;
 use redscript_community_ast::SourceMap;
 use redscript_compiler_frontend::{
-    CompileErrorReporter, LoweredCompilationUnit, Symbols, TypeInterner, ir,
+    DiagnosticReporter, LoweredCompilationUnit, Symbols, TypeInterner, ir,
 };
 use redscript_redmod_adapter::{parse_file_with_metadata, process_sources};
 
@@ -30,7 +30,7 @@ fn analyze_native(
     rewrite(&mut native);
     let parsed = redscript_redmod_adapter::bridge::adapt(native).unwrap();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols, errors) = process_sources(
         [parsed],
         [dependency.unwrap()],
@@ -447,7 +447,7 @@ fn invalid_headers_report_once_and_do_not_panic_during_fixup() {
         let (parsed, errors) = parse_file_with_metadata(source, file);
         assert!(errors.is_empty(), "{errors:?}");
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, _, errors) = process_sources(
             [parsed.unwrap()],
             [],
@@ -468,7 +468,7 @@ fn unrelated_errors_do_not_disable_valid_function_fixups() {
     let (parsed, errors) = parse_file_with_metadata(source, file);
     assert!(errors.is_empty(), "{errors:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols, errors) = process_sources(
         [parsed.unwrap()],
         [],
@@ -503,7 +503,7 @@ fn plans_and_hoisting_are_per_source_not_global() {
     let (parsed, errors) = parse_file_with_metadata(source, file);
     assert!(errors.is_empty(), "{errors:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, _, errors) = process_sources(
         [parsed.unwrap()],
         [dependency.unwrap()],
@@ -822,7 +822,7 @@ fn changed_provenance_returns_a_typed_error_without_consuming_the_header() {
             redscript_community_parser::parse_module(dependency, dependency_file);
         assert!(errors.is_empty());
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (unit, _, errors) = process_sources(
             [parsed],
             [dependency.unwrap()],

@@ -1,9 +1,7 @@
 use std::env;
 
 use redscript_community_ast::{FileId, Item, ItemQualifiers, SourceMap, Span};
-use redscript_compiler_api::{
-    CompileErrorReporter, Diagnostic, SourceMapExt, Symbols, TypeInterner,
-};
+use redscript_compiler_api::{Diagnostic, DiagnosticReporter, SourceMapExt, Symbols, TypeInterner};
 use redscript_compiler_frontend::pass::{DiagnosticPass, UnusedLocals};
 use redscript_compiler_frontend::{Evaluator, infer_from_sources, parse_files, process_sources};
 
@@ -21,7 +19,7 @@ fn compilation_errors() {
 
         let interner = TypeInterner::default();
         let symbols = Symbols::with_default_types();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
 
         let (_, _) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
         insta::assert_snapshot!(DisplayDiagnostics(reporter.into_reported(), &sources));
@@ -39,7 +37,7 @@ fn duplicate_types_across_modules() {
     .unwrap();
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(
         &sources,
         Symbols::with_default_types(),
@@ -73,7 +71,7 @@ fn implicit_enum_overflow() {
     let sources = SourceMap::from_files(["tests/data/enum-resolution/overflow.reds"]).unwrap();
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let mut modules = parse_files(&sources, &mut reporter);
     assert!(reporter.reported().is_empty());
 
@@ -116,7 +114,7 @@ fn unused_locals() {
     let sources = SourceMap::from_files(["tests/data/passes/unused-locals.reds"]).unwrap();
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols) = infer_from_sources(
         &sources,
         Symbols::with_default_types(),
@@ -152,7 +150,7 @@ fn declaration_diagnostics(source: &str) -> Vec<(String, String, String)> {
     let file = sources.push_back("declarations.reds", source);
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     infer_from_sources(
         &sources,
         Symbols::with_default_types(),

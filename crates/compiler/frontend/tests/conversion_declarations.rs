@@ -1,7 +1,7 @@
 use redscript_community_ast::{ConversionKind, SourceMap};
 use redscript_compiler_api::{Diagnostic, SourceMapExt};
 use redscript_compiler_frontend::{
-    CompileErrorReporter, Evaluator, SemanticPolicy, Shared, Symbols, TypeInterner,
+    DiagnosticReporter, Evaluator, SemanticPolicy, Shared, Symbols, TypeInterner,
     infer_from_sources, parse_files, process_sources_with_policy,
 };
 
@@ -16,7 +16,7 @@ fn community_intent_is_queryable_but_not_dispatchable() {
             "func Use(value: Data) -> Int32 { return Cast<Int32>(value); }",
         );
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (_, symbols) = infer_from_sources(
             &sources,
             Symbols::with_default_types(),
@@ -66,7 +66,7 @@ fn conversion_intent_is_ineligible_for_members_and_operator_builders() {
         sources.populate_boot_lib();
         sources.push_back("invalid.reds", source);
         let interner = TypeInterner::default();
-        let mut reporter = CompileErrorReporter::default();
+        let mut reporter = DiagnosticReporter::default();
         let (unit, symbols) = infer_from_sources(
             &sources,
             Symbols::with_default_types(),
@@ -116,7 +116,7 @@ fn unsupported_implicit_return_is_not_silently_coerced() {
         "func Use(value: Data) -> Int32 { return value; }",
     );
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     infer_from_sources(
         &sources,
         Symbols::with_default_types(),
@@ -152,7 +152,7 @@ fn ambiguous_native_conversions_explain_selection_failure() {
         "import First.Cast\nimport Second.Cast\nfunc Use(value: Int32) -> String { return Cast<String>(value); }",
     );
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let modules = parse_files(&sources, &mut reporter);
     assert!(reporter.reported().is_empty(), "{reporter:?}");
     let evaluator = Evaluator::from_modules(&modules);

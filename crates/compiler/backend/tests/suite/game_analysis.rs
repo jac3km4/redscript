@@ -8,7 +8,7 @@ use std::{env, fs, thread};
 use redscript_compiler_api::ast::SourceMap;
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
 use redscript_compiler_backend::CompilationInputs;
-use redscript_compiler_frontend::{CompileErrorReporter, TypeInterner, infer_from_sources, predef};
+use redscript_compiler_frontend::{DiagnosticReporter, TypeInterner, infer_from_sources, predef};
 use redscript_io::ScriptBundle;
 
 #[test]
@@ -39,7 +39,7 @@ fn analyze(root: &Path) {
     let symbols =
         CompilationInputs::load_without_mapping(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, symbols) = infer_from_sources(&sources, symbols, &mut reporter, &interner);
     let mut codes = BTreeMap::new();
     let mut ambiguities = BTreeMap::from([("IsA", 0), ("GetClassName", 0), ("IsExactlyA", 0)]);

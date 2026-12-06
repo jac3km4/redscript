@@ -1,6 +1,6 @@
 use redscript_community_ast::{self as ast, Span, Spanned};
 
-use crate::{CompileErrorReporter, Diagnostic};
+use crate::{Diagnostic, DiagnosticReporter};
 
 /// Parsed annotations with drain-based consumption.
 ///
@@ -39,7 +39,7 @@ impl<'ctx> Annotations<'ctx> {
     pub(super) fn reject_unmatched(
         &mut self,
         mut keep: impl FnMut(&ast::SourceAnnotation<'ctx>, Span) -> bool,
-        reporter: &mut CompileErrorReporter<'ctx>,
+        reporter: &mut DiagnosticReporter<'ctx>,
     ) {
         for (annotation, span) in self
             .0
@@ -55,7 +55,7 @@ impl<'ctx> Annotations<'ctx> {
     }
 
     /// Reports every remaining annotation.
-    pub(super) fn reject_remaining(self, reporter: &mut CompileErrorReporter<'ctx>) {
+    pub(super) fn reject_remaining(self, reporter: &mut DiagnosticReporter<'ctx>) {
         for (annotation, span) in self.0 {
             reporter.report(Diagnostic::UnknownAnnotation(annotation.name, span));
         }

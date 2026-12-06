@@ -1,7 +1,7 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
 use redscript_compiler_backend::CompilationInputs;
-use redscript_compiler_frontend::{CompileErrorReporter, TypeInterner};
+use redscript_compiler_frontend::{DiagnosticReporter, TypeInterner};
 use redscript_io::{Class, ClassFlags, IndexedDefinition, Property, ScriptBundle, Visibility};
 use redscript_redmod_adapter::{
     CapabilityError, Error, parse_file, parse_file_with_metadata, process_sources,
@@ -35,7 +35,7 @@ fn compile(native: &[&str], dependency: &str, bundle: ScriptBundle<'_>) -> Scrip
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())
             .unwrap()
             .into_inner();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, symbols, errors) =
         process_sources(modules, dependencies, symbols, &mut reporter, &interner);
     assert!(errors.is_empty(), "{errors:?}");
@@ -275,7 +275,7 @@ fn ast_defaults_clone_with_their_original_expression_and_source_spans() {
     // Processing a cloned AdaptedModule is the same path used by IDE snapshots.
     // The directive and its retained spelling live in the shared tree.
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, _, errors) = process_sources(
         [parsed],
         [],
@@ -322,7 +322,7 @@ fn defaults_stay_with_the_accepted_aggregate_declaration() {
     let (parsed, errors) = parse_file_with_metadata(source, file);
     assert!(errors.is_empty(), "{errors:?}");
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (unit, _, errors) = process_sources(
         parsed,
         [],
@@ -360,7 +360,7 @@ fn target_and_value_diagnostics_keep_written_spans() {
         })
         .collect::<Vec<_>>();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, _, errors) = process_sources(
         parsed,
         dependencies,

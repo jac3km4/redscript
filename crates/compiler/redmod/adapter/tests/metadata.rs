@@ -1,6 +1,6 @@
 use redscript_community_ast::{self as ast, SourceMap};
 use redscript_compiler_api::SourceMapExt;
-use redscript_compiler_frontend::{CompileErrorReporter, Symbols, TypeInterner};
+use redscript_compiler_frontend::{DiagnosticReporter, Symbols, TypeInterner};
 use redscript_redmod_adapter::{CapabilityError, Error, parse_file_with_metadata, process_sources};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -26,7 +26,7 @@ fn resolve_fields(source: &str, aggregate: &str) -> Vec<ResolvedField> {
         })
         .collect::<Vec<_>>();
     let interner = TypeInterner::default();
-    let mut reporter = CompileErrorReporter::default();
+    let mut reporter = DiagnosticReporter::default();
     let (_, symbols, errors) = process_sources(
         parsed,
         dependencies,
