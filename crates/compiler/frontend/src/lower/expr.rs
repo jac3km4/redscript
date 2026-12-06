@@ -185,8 +185,16 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
                 let (cond, cond_t) = self.lower_expr(cond, env)?;
                 let cond = self.truth_value(cond, cond_t, env, *cond_span)?;
 
-                let (then, then_t) = self.lower_expr_with(then, hint, env)?;
-                let (else_, else_t) = self.lower_expr_with(else_, hint.or(Some(&then_t)), env)?;
+                let (mut then, then_t) = self.lower_expr_with(then, hint, env)?;
+                let (mut else_, else_t) = self.lower_expr_with(else_, hint.or(Some(&then_t)), env)?;
+
+                // A `null` branch follows its sibling: weak only when the other
+                // branch is weak, otherwise strong so the branches join and the
+                // enclosing coercion performs one conversion around the whole
+                // conditional. Aligning both directions keeps `c ? null : x` and
+                // `c ? x : null` symmetric even without a contextual hint.
+                let then_t = align_null_next_to(&mut then, then_t, &else_t, self.symbols);
+                let else_t = align_null_next_to(&mut else_, else_t, &then_t, self.symbols);
 
                 let ir = ir::Expr::Conditional {
                     condition: cond.into(),
@@ -897,5 +905,36 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
             }
             _ => lower.constrain_base(upper, self.symbols).with_span(span),
         }
+    }
+}
+
+/// Aligns a `null` branch with the strength of its sibling branch.
+///
+/// A weak `null` next to a strong sibling stays strong so `c ? nullable : strong`
+/// joins on the class type, while a strong `null` next to a weak sibling becomes
+/// weak so `c ? null : weak` joins the same way. Leaving the branch alone when
+/// both sides already agree keeps the enclosing conversion untouched.
+fn align_null_next_to<'ctx>(
+    expr: &mut ir::Expr<'ctx>,
+    typ: PolyType<'ctx>,
+    sibling: &PolyType<'ctx>,
+    symbols: &Symbols<'ctx>,
+) -> PolyType<'ctx> {
+    let sibling_is_weak = sibling.ref_type(symbols) == Some(crate::RefType::Weak);
+    let ir::Expr::Null { is_weak, .. } = expr else {
+        return typ;
+    };
+    if *is_weak == sibling_is_weak {
+        return typ;
+    }
+    let span = expr.span();
+    *expr = ir::Expr::Null {
+        is_weak: sibling_is_weak,
+        span,
+    };
+    if sibling_is_weak {
+        Type::app(predef::WREF, [typ]).into_poly()
+    } else {
+        typ.unwrap_ref_or_self(symbols)
     }
 }

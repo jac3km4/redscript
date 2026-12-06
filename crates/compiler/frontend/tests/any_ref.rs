@@ -147,6 +147,38 @@ fn unconstrained_null_types_materialize_to_the_serializable_root() {
     // type; the synthetic `AnyRef` upper bound never reaches the query result.
     assert_eq!(trailing_type("Array"), Type::app(predef::ARRAY, [Type::Nothing]));
 }
+#[test]
+fn null_conditional_joins_a_strong_sibling_and_coerces_to_weak() {
+    let codes = diagnostic_codes(
+        r#"
+        func Weak(flag: Bool, value: CResource) -> wref<CResource> {
+            return flag ? value : null;
+        }
+        func WeakReverse(flag: Bool, value: CResource) -> wref<CResource> {
+            return flag ? null : value;
+        }
+        func Strong(flag: Bool, value: CResource) -> CResource {
+            return flag ? value : null;
+        }
+        "#,
+    );
+    assert!(codes.is_empty(), "{codes:?}");
+}
+
+#[test]
+fn null_conditional_stays_weak_next_to_a_weak_sibling() {
+    let codes = diagnostic_codes(
+        r#"
+        func Both(flag: Bool, value: wref<CResource>) -> wref<CResource> {
+            return flag ? value : null;
+        }
+        func BothReverse(flag: Bool, value: wref<CResource>) -> wref<CResource> {
+            return flag ? null : value;
+        }
+        "#,
+    );
+    assert!(codes.is_empty(), "{codes:?}");
+}
 
 #[test]
 fn patch_annotations_cannot_target_any_ref() {

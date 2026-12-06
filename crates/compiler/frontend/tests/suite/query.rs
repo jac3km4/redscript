@@ -944,3 +944,42 @@ fn null_types_materialize_to_the_engine_root() {
         Type::nullary(predef::ANY_REF)
     );
 }
+
+#[test]
+fn null_conditional_branches_align_with_weak_siblings() {
+    let source = "
+        class Value {}
+        func WeakFirst(flag: Bool, value: wref<Value>) -> wref<Value> {
+            return flag ? value : null;
+        }
+        func WeakSecond(flag: Bool, value: wref<Value>) -> wref<Value> {
+            return flag ? null : value;
+        }
+        func Inferred(flag: Bool, value: wref<Value>) {
+            let result = flag ? null : value;
+            result;
+        }
+    ";
+    let sources = SourceMap::new();
+    sources.push_back("query.reds", source);
+    let interner = TypeInterner::default();
+    let (unit, symbols) = lower(&sources, &interner);
+
+    let expected = Type::app(predef::WREF, [Type::nullary(interner.intern("Value"))]);
+    for name in ["WeakFirst", "WeakSecond"] {
+        let function = function(&unit, &symbols, name);
+        assert_eq!(
+            expr_type(return_expr(function), function, &symbols).unwrap(),
+            expected,
+            "{name}"
+        );
+    }
+
+    // Without a contextual hint the strong `null` branch must become weak to
+    // join the weak sibling, so the local infers `wref<Value>`.
+    let inferred = function(&unit, &symbols, "Inferred");
+    assert_eq!(
+        expr_type(trailing_expr(inferred), inferred, &symbols).unwrap(),
+        expected
+    );
+}
