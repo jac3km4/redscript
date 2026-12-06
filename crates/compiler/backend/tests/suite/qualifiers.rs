@@ -208,7 +208,10 @@ fn qualifiers_and_hints_survive_emission_and_loading() {
                     qualified_fields += 1;
                 }
                 "plain" => {
-                    assert_eq!(field.flags(), redscript_io::FieldFlags::default());
+                    assert_eq!(
+                        field.flags(),
+                        redscript_io::FieldFlags::default().with_is_browsable(true)
+                    );
                     assert_eq!(field.hint(), None);
                 }
                 _ => {}

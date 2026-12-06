@@ -936,6 +936,7 @@ impl<'ctx> Monomorphizer<'ctx> {
         let typ = field.type_().assume_mono(env);
         let typ = self.type_(&typ, symbols, bundle);
         let flags = PoolFieldFlags::default()
+            .with_is_browsable(true)
             .with_is_native(field.flags().is_native())
             .with_is_editable(field.flags().is_editable())
             .with_is_inline(field.flags().is_inline())

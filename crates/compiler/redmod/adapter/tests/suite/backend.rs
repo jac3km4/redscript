@@ -552,7 +552,10 @@ fn bracket_metadata_hints_and_field_flags_survive_bundle_io() {
                     "plain" => {
                         assert!(properties.is_empty());
                         assert_eq!(field.hint(), None);
-                        assert_eq!(field.flags(), FieldFlags::default());
+                        assert_eq!(
+                            field.flags(),
+                            FieldFlags::default().with_is_browsable(true)
+                        );
                     }
                     "member" => {
                         assert_eq!(properties, [("hint", "Property, not directive")]);

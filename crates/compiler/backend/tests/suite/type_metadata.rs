@@ -48,6 +48,19 @@ fn const_local_and_method_flags_survive_emission_and_loading() {
 }
 
 #[test]
+fn emitted_fields_are_browsable() {
+    let bundle = compile("class V { public let value: Int32; }");
+    let field = bundle
+        .definitions()
+        .find_map(|definition| match definition {
+            Definition::Field(field) if bundle[field.name()].ends_with("value") => Some(field),
+            _ => None,
+        })
+        .expect("emitted field");
+    assert!(field.flags().is_browsable());
+}
+
+#[test]
 fn enum_widths() {
     // Unsuffixed enum initializers are Int32 tokens, so the negative limit's
     // magnitude (2147483648) and the 8-byte width require a wider literal.
