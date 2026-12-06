@@ -590,10 +590,10 @@ impl fmt::Display for BytecodePrinter<'_> {
                     Instr::StaticArrayElement(idx) => {
                         writeln!(f, "static_array.element {}", indices.type_(idx))?;
                     }
-                    Instr::EnumToI32 { enum_type, size } => {
+                    Instr::EnumToInt { enum_type, size } => {
                         writeln!(f, "enum.to_int {} {}", indices.type_(enum_type), size)?;
                     }
-                    Instr::I32ToEnum { enum_type, size } => {
+                    Instr::IntToEnum { enum_type, size } => {
                         writeln!(f, "enum.from_int {} {}", indices.type_(enum_type), size)?;
                     }
                     Instr::DynamicCast { class, is_weak } if is_weak => {
@@ -923,4 +923,49 @@ fn fixed_size_array_intrinsics_define_static_array_types() {
         dynamic.iter().any(|instr| matches!(instr, Instr::ArraySize(_))),
         "{dynamic:?}"
     );
+}
+
+#[test]
+fn int_enum_emits_the_operand_width() {
+    let sources = SourceMap::new();
+    sources.populate_boot_lib();
+    sources.push_back(
+        "int-enum.reds",
+        "
+        enum Color { A = 0, B = 1 }
+        func FromInt8(value: Int8) -> Color { return IntEnum<Color>(value); }
+        func FromUint8(value: Uint8) -> Color { return IntEnum<Color>(value); }
+        func FromInt16(value: Int16) -> Color { return IntEnum<Color>(value); }
+        func FromUint16(value: Uint16) -> Color { return IntEnum<Color>(value); }
+        func FromInt32(value: Int32) -> Color { return IntEnum<Color>(value); }
+        func FromUint32(value: Uint32) -> Color { return IntEnum<Color>(value); }
+        func FromInt64(value: Int64) -> Color { return IntEnum<Color>(value); }
+        func FromUint64(value: Uint64) -> Color { return IntEnum<Color>(value); }
+        func FromLiteral() -> Color { return IntEnum<Color>(0); }
+        func FromLongLiteral() -> Color { return IntEnum<Color>(1l); }
+        ",
+    );
+    let bundle = monomorphize(&sources, Path::new("int-enum.reds"));
+    for (name, expected) in [
+        ("FromInt8", 1),
+        ("FromUint8", 1),
+        ("FromInt16", 2),
+        ("FromUint16", 2),
+        ("FromInt32", 4),
+        ("FromUint32", 4),
+        ("FromInt64", 8),
+        ("FromUint64", 8),
+        ("FromLiteral", 4),
+        ("FromLongLiteral", 8),
+    ] {
+        let sizes = bundle_function(&bundle, name)
+            .body()
+            .code_iter()
+            .filter_map(|instr| match instr.unwrap() {
+                Instr::IntToEnum { size, .. } => Some(size),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(sizes, [expected], "{name}");
+    }
 }

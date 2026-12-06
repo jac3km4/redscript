@@ -17,6 +17,7 @@ mod generic_static_hiding;
 mod implicit_static_calls;
 mod indexed_applicability;
 mod inheritance_cycles;
+mod int_enum;
 mod invalid_signatures;
 mod missing_return;
 mod module_imports;

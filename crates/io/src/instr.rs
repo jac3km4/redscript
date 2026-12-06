@@ -291,11 +291,11 @@ pub enum Instr<Loc = Offset> {
     /// Converts a weak reference to a boolean.
     WeakRefToBool,
     #[byte(tag = 0x58)]
-    /// Converts an enum value to a 32-bit integer.
-    EnumToI32 { enum_type: TypeIndex, size: u8 },
+    /// Converts an enum value to an integer of `size` bytes.
+    EnumToInt { enum_type: TypeIndex, size: u8 },
     #[byte(tag = 0x59)]
-    /// Converts a 32-bit integer to an enum value.
-    I32ToEnum { enum_type: TypeIndex, size: u8 },
+    /// Converts an integer of `size` bytes to an enum value.
+    IntToEnum { enum_type: TypeIndex, size: u8 },
     #[byte(tag = 0x5A)]
     /// Performs a dynamic cast.
     DynamicCast { class: ClassIndex, is_weak: bool },
@@ -349,8 +349,8 @@ impl<L> Instr<L> {
             Instr::InvokeStatic { .. } | Instr::InvokeVirtual { .. } => 14,
             Instr::Switch { .. } => 10,
             Instr::Construct { .. }
-            | Instr::EnumToI32 { .. }
-            | Instr::I32ToEnum { .. }
+            | Instr::EnumToInt { .. }
+            | Instr::IntToEnum { .. }
             | Instr::DynamicCast { .. } => 9,
             Instr::I64Const(_)
             | Instr::U64Const(_)
@@ -574,8 +574,8 @@ impl<L> Instr<L> {
             Instr::StaticArrayElement(idx) => Instr::StaticArrayElement(idx),
             Instr::RefToBool => Instr::RefToBool,
             Instr::WeakRefToBool => Instr::WeakRefToBool,
-            Instr::EnumToI32 { enum_type, size } => Instr::EnumToI32 { enum_type, size },
-            Instr::I32ToEnum { enum_type, size } => Instr::I32ToEnum { enum_type, size },
+            Instr::EnumToInt { enum_type, size } => Instr::EnumToInt { enum_type, size },
+            Instr::IntToEnum { enum_type, size } => Instr::IntToEnum { enum_type, size },
             Instr::DynamicCast {
                 class,
                 is_weak: flags,
@@ -720,8 +720,8 @@ impl<L: fmt::Display> fmt::Display for Instr<L> {
             Instr::StaticArrayElement(idx) => write!(f, "static_array.element {idx}"),
             Instr::RefToBool => write!(f, "ref.to_bool"),
             Instr::WeakRefToBool => write!(f, "wref.to_bool"),
-            Instr::EnumToI32 { enum_type, size } => write!(f, "enum.to_int {enum_type} {size}"),
-            Instr::I32ToEnum { enum_type, size } => {
+            Instr::EnumToInt { enum_type, size } => write!(f, "enum.to_int {enum_type} {size}"),
+            Instr::IntToEnum { enum_type, size } => {
                 write!(f, "enum.from_int {enum_type} {size}")
             }
             Instr::DynamicCast { class, is_weak } if *is_weak => {

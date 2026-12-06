@@ -203,7 +203,6 @@ impl<'a, 'ctx> Body<'a, 'ctx> {
             }
             I::ArraySort
             | I::ArraySortByPredicate
-            | I::LongIntEnum
             | I::VariantIsDefined
             | I::VariantIsRef
             | I::VariantIsArray

@@ -635,8 +635,8 @@ fn bounded_enum_casts_serialize_existing_opcodes_and_evaluate_once() {
             .iter()
             .enumerate()
             .filter_map(|(i, (_, instr))| match (reverse, instr) {
-                (false, Instr::EnumToI32 { size: 4, .. })
-                | (true, Instr::I32ToEnum { size: 4, .. }) => Some(i),
+                (false, Instr::EnumToInt { size: 4, .. })
+                | (true, Instr::IntToEnum { size: 4, .. }) => Some(i),
                 _ => None,
             })
             .collect::<Vec<_>>();

@@ -209,8 +209,32 @@ public func IntEnum<A>(value: Int32) -> A
 /// ```
 /// IntEnum<Color>(0); // Color.Red
 /// ```
-@intrinsic(LongIntEnum)
+@intrinsic(IntEnum)
 public func IntEnum<A>(value: Int64) -> A
+
+/// Converts an 8-bit integer value to its enum representation.
+@intrinsic(IntEnum)
+public func IntEnum<A>(value: Int8) -> A
+
+/// Converts a 16-bit integer value to its enum representation.
+@intrinsic(IntEnum)
+public func IntEnum<A>(value: Int16) -> A
+
+/// Converts an unsigned 8-bit integer value to its enum representation.
+@intrinsic(IntEnum)
+public func IntEnum<A>(value: Uint8) -> A
+
+/// Converts an unsigned 16-bit integer value to its enum representation.
+@intrinsic(IntEnum)
+public func IntEnum<A>(value: Uint16) -> A
+
+/// Converts an unsigned 32-bit integer value to its enum representation.
+@intrinsic(IntEnum)
+public func IntEnum<A>(value: Uint32) -> A
+
+/// Converts an unsigned 64-bit integer value to its enum representation.
+@intrinsic(IntEnum)
+public func IntEnum<A>(value: Uint64) -> A
 
 /// Converts a value into a variant.
 @intrinsic(ToVariant)

@@ -1,5 +1,7 @@
 use redscript_compiler_frontend::ast::Span;
-use redscript_compiler_frontend::{MonoType, RefType, TypeId, TypeSchema, ir, predef};
+use redscript_compiler_frontend::{
+    FreeFunction, MonoType, RefType, TypeId, TypeSchema, ir, predef,
+};
 use redscript_io::{
     Conditional, FunctionIndex as PoolFunctionIndex, Instr, InvokeFlags, Jump,
     TypeIndex as PoolTypeIndex,
@@ -170,7 +172,7 @@ impl<'scope, 'ctx> Assembler<'scope, 'ctx> {
                     {
                         return Err(AssembleError::InvalidIntrinsic(intrinsic, span));
                     }
-                    self.emit_intrinsic(intrinsic, &type_args, span)?;
+                    self.emit_intrinsic(intrinsic, &type_args, free_function, span)?;
                     args.iter().try_for_each(|arg| self.assemble_expr(arg))?;
                     return Ok(());
                 }
@@ -416,12 +418,13 @@ impl<'scope, 'ctx> Assembler<'scope, 'ctx> {
         &mut self,
         intrinsic: ir::Intrinsic,
         type_args: &[MonoType<'ctx>],
+        function: &FreeFunction<'ctx>,
         span: Span,
     ) -> Result<(), AssembleError<'ctx>> {
         fn emit_typed<'ctx>(
             assembler: &mut Assembler<'_, 'ctx>,
             typ: &MonoType<'ctx>,
-            instr: fn(PoolTypeIndex) -> Instr<Label>,
+            instr: impl FnOnce(PoolTypeIndex) -> Instr<Label>,
         ) {
             let typ = assembler
                 .monomorph
@@ -434,21 +437,42 @@ impl<'scope, 'ctx> Assembler<'scope, 'ctx> {
             (ir::Intrinsic::NotEquals, [arg]) => emit_typed(self, arg, Instr::NotEquals),
             (ir::Intrinsic::ToString, [arg]) => emit_typed(self, arg, Instr::ToString),
             (ir::Intrinsic::EnumInt, [arg]) => {
-                emit_typed(self, arg, |typ| Instr::EnumToI32 {
+                emit_typed(self, arg, |typ| Instr::EnumToInt {
                     enum_type: typ,
                     size: 4,
                 });
             }
             (ir::Intrinsic::IntEnum, [arg]) => {
-                emit_typed(self, arg, |typ| Instr::I32ToEnum {
+                // `size` is the width of the integer operand on the stack, which
+                // the selected boot overload determines. Narrow and signed values
+                // must not be read as four-byte integers.
+                let size = function
+                    .type_()
+                    .params()
+                    .first()
+                    .and_then(|param| {
+                        param
+                            .type_()
+                            .upper_bound()
+                            .map(redscript_compiler_frontend::TypeApp::id)
+                    })
+                    .and_then(|id| {
+                        if id == predef::INT8 || id == predef::UINT8 {
+                            Some(1)
+                        } else if id == predef::INT16 || id == predef::UINT16 {
+                            Some(2)
+                        } else if id == predef::INT32 || id == predef::UINT32 {
+                            Some(4)
+                        } else if id == predef::INT64 || id == predef::UINT64 {
+                            Some(8)
+                        } else {
+                            None
+                        }
+                    })
+                    .ok_or(AssembleError::InvalidIntrinsic(intrinsic, span))?;
+                emit_typed(self, arg, |typ| Instr::IntToEnum {
                     enum_type: typ,
-                    size: 4,
-                });
-            }
-            (ir::Intrinsic::LongIntEnum, [arg]) => {
-                emit_typed(self, arg, |typ| Instr::I32ToEnum {
-                    enum_type: typ,
-                    size: 8,
+                    size,
                 });
             }
             (ir::Intrinsic::ToVariant, [arg]) => emit_typed(self, arg, Instr::ToVariant),
@@ -490,8 +514,8 @@ impl<'scope, 'ctx> Assembler<'scope, 'ctx> {
                 // generated overload marks itself, so a missing length is an
                 // assembler error rather than a silent downgrade to the dynamic
                 // instruction.
-                let static_size = if function.type_().accepts_static_arrays()
-                    && matches!(
+                let static_size = if function.type_().accepts_static_arrays() {
+                    if !matches!(
                         intrinsic,
                         ir::Intrinsic::ArraySize
                             | ir::Intrinsic::ArrayFindFirst
@@ -500,6 +524,10 @@ impl<'scope, 'ctx> Assembler<'scope, 'ctx> {
                             | ir::Intrinsic::ArrayCount
                             | ir::Intrinsic::ArrayLast
                     ) {
+                        // No static-array instruction exists for a resizing
+                        // operation, so never silently downgrade it.
+                        return Err(AssembleError::InvalidIntrinsic(intrinsic, span));
+                    }
                     let Some(size) = extra.iter().find_map(|typ| typ.id().size_value()) else {
                         return Err(AssembleError::InvalidIntrinsic(intrinsic, span));
                     };

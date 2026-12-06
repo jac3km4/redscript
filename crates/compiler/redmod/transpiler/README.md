@@ -164,7 +164,7 @@ and bundle signedness limitations.
 | Unsafe receivers, temporary/nonlocal places, and context-free strong/weak coercions | Add context-aware place/reference lowering; never mutate a copy as a substitute |
 | Zero-member-less enum, Variant and fixed-array default resets | Verify target initialization/reset behavior |
 | Const locals | Preserve verified initialization and mutation semantics; currently rejected rather than emitted as mutable |
-| Array sort/custom operations, `LongIntEnum`, variant inspection, more `IsDefined` types | Add resolved typed mappings and official fixtures per operation |
+| Array sort/custom operations, narrow/unsigned `IntEnum` casts, variant inspection, more `IsDefined` types | Add resolved typed mappings and official fixtures per operation |
 | `editable`, `instanceeditable`, `inlined`, `replicated`, `testonly` transpilation | Preserve verified declaration semantics rather than dropping flags |
 | Import-aware target names, unknown metadata, global replacements and broader conditions | Extend declaration/target planning without emitting rejected qualified calls or guessing ownership |
 | Wider integer/Double ranges and literal controls | Establish exact official constant-pool values before accepting new spellings |

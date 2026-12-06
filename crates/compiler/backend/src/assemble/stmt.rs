@@ -290,7 +290,7 @@ impl<'scope, 'ctx> Assembler<'scope, 'ctx> {
             }
             TypeSchema::Enum(_) => {
                 let enum_type = self.monomorph.type_(&typ, self.symbols, self.bundle);
-                self.emit(Instr::I32ToEnum { enum_type, size: 1 });
+                self.emit(Instr::IntToEnum { enum_type, size: 1 });
                 self.emit(Instr::I8Const(0));
             }
             TypeSchema::Primitive => {

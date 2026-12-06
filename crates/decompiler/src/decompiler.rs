@@ -545,8 +545,8 @@ impl<'scope, 'ctx: 'i, 'i> Decompiler<'scope, 'ctx, 'i> {
             Instr::RefToBool | Instr::WeakRefToBool | Instr::VariantIsDefined => {
                 self.consume_intrinsic("IsDefined", 1)?
             }
-            Instr::EnumToI32 { .. } => self.consume_intrinsic("EnumInt", 1)?,
-            &Instr::I32ToEnum { enum_type, .. } => {
+            Instr::EnumToInt { .. } => self.consume_intrinsic("EnumInt", 1)?,
+            &Instr::IntToEnum { enum_type, .. } => {
                 let enum_ = self.bundle.try_get_item(enum_type)?;
                 let type_args = vec![ast::Type::plain(
                     self.bundle.try_get_item_hint(enum_.name(), "enum name")?,
