@@ -245,6 +245,50 @@ fn patch_methods_reject_conversion_intent() {
 }
 
 #[test]
+fn visibility_is_reported_when_it_has_no_effect() {
+    for source in [
+        "public import Missing",
+        "protected import Missing",
+        "protected class Invalid {}",
+        "protected struct Invalid {}",
+        "protected enum Invalid { A = 0 }",
+        "protected func Invalid() {}",
+        "@replaceMethod(Unknown) public func Value() {}",
+        "@wrapMethod(Unknown) private func Value() {}",
+        "public default value = 1;",
+        "class Owner { public default value = 1; let value: Int32; }",
+    ] {
+        let diagnostics = run_diagnostics(source);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|(code, _)| code == "UNUSED_VISIBILITY"),
+            "{source}: {diagnostics:?}"
+        );
+    }
+
+    let diagnostics = run_diagnostics("public class Valid {}");
+    assert!(
+        !diagnostics
+            .iter()
+            .any(|(code, _)| code == "UNUSED_VISIBILITY"),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn visibility_is_consumed_by_add_method() {
+    let diagnostics =
+        run_diagnostics("native class Owner {}\nprotected @addMethod(Owner) func Value() {}");
+    assert!(
+        !diagnostics
+            .iter()
+            .any(|(code, _)| code == "UNUSED_VISIBILITY"),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
 fn hints_require_one_string_argument_and_a_field() {
     for code in [
         "class Invalid { @hint() let value: Int32; }",

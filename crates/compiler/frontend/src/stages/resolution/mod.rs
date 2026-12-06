@@ -107,12 +107,19 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                 ast::Item::Import(import) => {
                     item_meta.annotations.reject_remaining(self.reporter);
                     reject_unused_qualifiers(item_meta.qualifiers, item_span, self.reporter);
+                    reject_unused_visibility(item_meta.visibility, item_span, self.reporter);
                     imports.push(ParsedImport {
                         import,
                         span: item_span,
                     });
                 }
                 ast::Item::Class(_) | ast::Item::Struct(_) => {
+                    if matches!(item_meta.visibility, Some(ast::Visibility::Protected)) {
+                        self.reporter.report(Diagnostic::UnusedVisibility(
+                            Visibility::Protected,
+                            item_span,
+                        ));
+                    }
                     let is_struct = matches!(item, ast::Item::Struct(_));
                     let mut aggregate = match item {
                         ast::Item::Class(aggregate) | ast::Item::Struct(aggregate) => aggregate,
@@ -299,6 +306,12 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     });
                 }
                 ast::Item::Enum(enum_) => {
+                    if matches!(item_meta.visibility, Some(ast::Visibility::Protected)) {
+                        self.reporter.report(Diagnostic::UnusedVisibility(
+                            Visibility::Protected,
+                            item_span,
+                        ));
+                    }
                     let (name, name_span) = enum_.name;
                     let path = QualifiedName::from_base_and_name(path_root, name);
                     let id = interner.intern(Cow::from(&path));
@@ -328,6 +341,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                 ast::Item::Default(_) => {
                     item_meta.annotations.reject_remaining(self.reporter);
                     reject_unused_qualifiers(item_meta.qualifiers, item_span, self.reporter);
+                    reject_unused_visibility(item_meta.visibility, item_span, self.reporter);
                     self.reporter.report(Diagnostic::UnexpectedItem(
                         "field defaults must be declared inside an aggregate",
                         item_span,
@@ -707,6 +721,19 @@ fn reject_unused_qualifiers(
 ) {
     if !qualifiers.is_empty() {
         reporter.report(Diagnostic::UnusedItemQualifiers(qualifiers, span));
+    }
+}
+
+fn reject_unused_visibility(
+    visibility: Option<ast::Visibility>,
+    span: Span,
+    reporter: &mut CompileErrorReporter<'_>,
+) {
+    if let Some(visibility) = visibility {
+        reporter.report(Diagnostic::UnusedVisibility(
+            convert_visibility(visibility),
+            span,
+        ));
     }
 }
 

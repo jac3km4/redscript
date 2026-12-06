@@ -879,7 +879,7 @@ fn inherited_method_uses_resolved_override() {
 #[test]
 fn wrapper_original_uses_resolved_alias_and_hygienic_names() {
     let sources = SourceMap::new();
-    let selected = sources.push_back("wrapper.reds", "@wrapMethod(EngineWidget) public func Value(name: Int32) -> Int32 { let Value = name; return wrappedMethod(Value); }");
+    let selected = sources.push_back("wrapper.reds", "@wrapMethod(EngineWidget) func Value(name: Int32) -> Int32 { let Value = name; return wrappedMethod(Value); }");
     use redscript_compiler_frontend::{
         Aggregate, FunctionType, Method, MethodFlags, Param, ParamFlags, Type, TypeDef, TypeSchema,
         Visibility, predef,

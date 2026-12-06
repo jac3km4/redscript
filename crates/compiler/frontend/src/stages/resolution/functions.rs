@@ -98,6 +98,14 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             let mut qs = meta.qualifiers;
             qs.take_flag(ast::ItemQualifiers::CALLBACK);
             reject_unused_qualifiers(qs, name_span, self.reporter);
+            reject_unused_visibility(meta.visibility, name_span, self.reporter);
+        } else if !matches!(&annotation, Some(FunctionAnnotation::Add(_)))
+            && matches!(meta.visibility, Some(ast::Visibility::Protected))
+        {
+            // `@addMethod` consumes the visibility when it builds the added
+            // method, so only plain free functions reach this branch.
+            self.reporter
+                .report(Diagnostic::UnusedVisibility(Visibility::Protected, name_span));
         }
 
         if annotation.is_some() && func_t.conversion().is_some() {

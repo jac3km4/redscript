@@ -37,6 +37,8 @@ pub enum Diagnostic<'ctx> {
     UnexpectedFunctionBody(Span),
     #[error("{}", DisplayQualifiers(*.0))]
     UnusedItemQualifiers(ast::ItemQualifiers, Span),
+    #[error("`{0}` visibility has no effect on this item")]
+    UnusedVisibility(Visibility, Span),
     #[error("`{0}` is not a known intrinsic")]
     UnknownIntrinsic(&'ctx str, Span),
     #[error("`@intrinsic` may only be declared in the boot library")]
@@ -195,6 +197,7 @@ impl<'ctx> Diagnostic<'ctx> {
                 DiagnosticLevel::Pedantic
             }
             Self::UnusedItemQualifiers(_, _)
+            | Self::UnusedVisibility(_, _)
             | Self::DuplicateAnnotation(_, _)
             | Self::DuplicateVariantName(_, _, _)
             | Self::UnusedLocal(..)
@@ -243,6 +246,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::MissingFunctionBody(span)
             | Self::UnexpectedFunctionBody(span)
             | Self::UnusedItemQualifiers(_, span)
+            | Self::UnusedVisibility(_, span)
             | Self::UnknownIntrinsic(_, span)
             | Self::IntrinsicOutsideBoot(span)
             | Self::UnexpectedItem(_, span)
@@ -316,6 +320,7 @@ impl<'ctx> Diagnostic<'ctx> {
             Self::MissingFunctionBody(_) => "MISSING_BODY",
             Self::UnexpectedFunctionBody(_) => "UNEXPECTED_BODY",
             Self::UnusedItemQualifiers(_, _) => "UNUSED_ITEM_QUALIFIERS",
+            Self::UnusedVisibility(_, _) => "UNUSED_VISIBILITY",
             Self::DuplicateAnnotation(_, _) => "DUP_ANNOTATION",
             Self::UnknownIntrinsic(_, _) => "INVALID_INTRINSIC",
             Self::IntrinsicOutsideBoot(_) => "BOOT_ONLY_ANNOTATION",

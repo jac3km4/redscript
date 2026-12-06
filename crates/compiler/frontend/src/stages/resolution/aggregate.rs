@@ -7,7 +7,7 @@ use redscript_community_ast::{self as ast, FileId, Span};
 use super::constants::{annotation, ident};
 use super::{
     Annotations, BitStructOps, NameResolution, ParsedAggregate, convert_visibility, derive_new,
-    reject_unused_qualifiers,
+    reject_unused_qualifiers, reject_unused_visibility,
 };
 use crate::lower::TypeEnv;
 use crate::stages::infer::{ClassItem, FieldItem, FuncItem};
@@ -334,6 +334,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                 ast::Item::Default(default) => {
                     Annotations::new(item.annotations).reject_remaining(self.reporter);
                     reject_unused_qualifiers(item.qualifiers, item_span, self.reporter);
+                    reject_unused_visibility(item.visibility, item_span, self.reporter);
                     defaults.push((default, item_span));
                 }
                 ast::Item::Import(_) => self.reporter.report(Diagnostic::UnexpectedItem(
