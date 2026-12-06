@@ -1,6 +1,6 @@
 use std::env;
 
-use redscript_community_ast::{Item, SourceMap};
+use redscript_community_ast::{FileId, Item, ItemQualifiers, SourceMap, Span};
 use redscript_compiler_api::{
     CompileErrorReporter, Diagnostic, SourceMapExt, Symbols, TypeInterner,
 };
@@ -189,6 +189,22 @@ fn unused_qualifiers_agree_in_number() {
     );
     assert!(diagnostics[1].1.contains("`final`"));
     assert!(diagnostics[1].1.contains("`static`"));
+}
+
+#[test]
+fn unused_qualifiers_use_source_keywords() {
+    let diagnostic = Diagnostic::UnusedItemQualifiers(
+        ItemQualifiers::CALLBACK
+            | ItemQualifiers::IMPORT_ONLY
+            | ItemQualifiers::INSTANCE_EDITABLE
+            | ItemQualifiers::INLINE
+            | ItemQualifiers::TEST_ONLY,
+        Span::new(0, 1, FileId::BOOT),
+    );
+    assert_eq!(
+        diagnostic.to_string(),
+        "`cb`, `importonly`, `instanceeditable`, `inlined`, `testonly` qualifiers have no effect on this item"
+    );
 }
 
 #[test]

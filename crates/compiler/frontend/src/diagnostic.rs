@@ -573,6 +573,19 @@ impl<T: fmt::Display> fmt::Display for FunctionSignature<'_, T> {
     }
 }
 
+/// Source spelling for a qualifier bitflag. `iter_names` yields the Rust
+/// identifier, which differs from the keyword for several qualifiers.
+fn qualifier_keyword(name: &str) -> &str {
+    match name {
+        "CALLBACK" => "cb",
+        "IMPORT_ONLY" => "importonly",
+        "INSTANCE_EDITABLE" => "instanceeditable",
+        "INLINE" => "inlined",
+        "TEST_ONLY" => "testonly",
+        _ => name,
+    }
+}
+
 struct DisplayQualifiers(ast::ItemQualifiers);
 
 impl fmt::Display for DisplayQualifiers {
@@ -580,7 +593,7 @@ impl fmt::Display for DisplayQualifiers {
         let names = self
             .0
             .iter_names()
-            .map(|(name, _)| surrounded_by(lowercase(name), "`", "`"))
+            .map(|(name, _)| surrounded_by(lowercase(qualifier_keyword(name)), "`", "`"))
             .collect::<Vec<_>>();
         let noun = if names.len() == 1 {
             "qualifier"
