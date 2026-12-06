@@ -352,15 +352,20 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
             return Err(Error::InvalidNewType(typ.id(), *type_span));
         };
 
-        if agg.flags().is_abstract() {
+        let is_abstract = agg.flags().is_abstract();
+        if is_abstract {
             self.reporter
                 .report(Error::InstantiatingAbstract(typ.id(), span));
         }
         if agg.flags().is_value_type() {
-            self.reporter.report(Error::NewWithConstructible {
-                type_id: typ.id(),
-                span,
-            });
+            // Abstract structs already have the more specific diagnostic; the
+            // generic `new`-on-a-value-type advice would be redundant.
+            if !is_abstract {
+                self.reporter.report(Error::NewWithConstructible {
+                    type_id: typ.id(),
+                    span,
+                });
+            }
         } else if !args.is_empty() {
             self.reporter
                 .report(Error::ClassConstructorHasArguments(span));
@@ -442,6 +447,11 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
 
         if aggregate.flags().is_class_handle() {
             return Err(Error::InvalidConstructType(id, span));
+        }
+
+        if aggregate.flags().is_abstract() {
+            self.reporter
+                .report(Error::InstantiatingAbstract(id, span));
         }
 
         let field_count = aggregate.fields().len();

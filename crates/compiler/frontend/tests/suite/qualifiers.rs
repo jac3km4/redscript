@@ -681,3 +681,87 @@ fn malformed_intrinsic_arguments_are_explained_in_the_boot_library() {
         reporter.reported(),
     );
 }
+
+#[test]
+fn abstract_and_final_are_consumed_by_structs() {
+    for source in [
+        "abstract struct Value {}",
+        "final struct Value {}",
+        "abstract final struct Value {}",
+        "abstract native struct Value {}",
+        "final native struct Value {}",
+    ] {
+        let diagnostics = run_diagnostics(source);
+        assert!(
+            !diagnostics
+                .iter()
+                .any(|(code, _)| code == "UNUSED_ITEM_QUALIFIERS"),
+            "{source}: {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
+fn abstract_struct_cannot_be_instantiated() {
+    let diagnostics = run_diagnostics("abstract struct Value {} func Test() { new Value(); }");
+    assert_eq!(
+        diagnostics,
+        [(
+            "INVALID_NEW_USE".into(),
+            "`Value` is abstract and cannot be instantiated".into(),
+        )]
+    );
+}
+
+#[test]
+fn abstract_class_message_stays_structural() {
+    let diagnostics = run_diagnostics("abstract class Value {} func Test() { new Value(); }");
+    assert_eq!(
+        diagnostics,
+        [(
+            "INVALID_NEW_USE".into(),
+            "`Value` is abstract and cannot be instantiated".into(),
+        )]
+    );
+}
+
+#[test]
+fn abstract_struct_constructor_cannot_be_used() {
+    let diagnostics = run_diagnostics("abstract struct Value {} func Test() { Value(); }");
+    assert_eq!(
+        diagnostics,
+        [(
+            "INVALID_NEW_USE".into(),
+            "`Value` is abstract and cannot be instantiated".into(),
+        )]
+    );
+}
+
+#[test]
+fn abstract_never_ref_class_constructor_cannot_be_used() {
+    let diagnostics =
+        run_diagnostics("@neverRef() abstract class Value {} func Test() { Value(); }");
+    assert_eq!(
+        diagnostics,
+        [(
+            "INVALID_NEW_USE".into(),
+            "`Value` is abstract and cannot be instantiated".into(),
+        )]
+    );
+}
+
+#[test]
+fn abstract_struct_default_values_are_allowed() {
+    // Structs cannot be inherited, so an abstract struct still needs to work as
+    // the type of a default-valued local or field; only explicit `new` and
+    // constructor calls are rejected.
+    let diagnostics =
+        run_diagnostics("abstract struct Value {} func Test() { let value: Value; }");
+    assert!(
+        !diagnostics
+            .iter()
+            .any(|(code, _)| code == "INVALID_NEW_USE"),
+        "{diagnostics:?}"
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}

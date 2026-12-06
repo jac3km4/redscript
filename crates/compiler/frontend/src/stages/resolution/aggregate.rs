@@ -51,8 +51,8 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             .unwrap_or_default()
             .with_is_import_only(is_import_only)
             .with_is_native(is_native)
-            .with_is_final(!is_struct && qs.take_flag(ast::ItemQualifiers::FINAL))
-            .with_is_abstract(!is_struct && qs.take_flag(ast::ItemQualifiers::ABSTRACT))
+            .with_is_final(qs.take_flag(ast::ItemQualifiers::FINAL))
+            .with_is_abstract(qs.take_flag(ast::ItemQualifiers::ABSTRACT))
             .with_is_test_only(qs.take_flag(ast::ItemQualifiers::TEST_ONLY))
             .with_is_struct(is_struct);
 

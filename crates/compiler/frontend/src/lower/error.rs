@@ -91,7 +91,7 @@ pub enum Error<'ctx> {
     LiteralOutOfRange(TypeId<'ctx>, Span),
     #[error(r#"expected `{0}`; use a `{0}` literal, e.g. `{1}"text"`"#)]
     WrongStringLiteral(TypeId<'ctx>, char, Span),
-    #[error("`{0}` is an abstract class and cannot be instantiated")]
+    #[error("`{0}` is abstract and cannot be instantiated")]
     InstantiatingAbstract(TypeId<'ctx>, Span),
     #[error("cannot use `super`: this type has no base class")]
     NonExistentSuperType(Span),
