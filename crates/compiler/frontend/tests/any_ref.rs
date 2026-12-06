@@ -83,7 +83,7 @@ fn any_ref_cannot_be_used_as_a_base_class() {
         .iter()
         .map(|diagnostic| diagnostic.code())
         .collect::<Vec<_>>();
-    assert_eq!(codes, ["INVALID_BASE"], "{codes:?}");
+    assert_eq!(codes, ["UNRESOLVED_TYPE"], "{codes:?}");
     assert_eq!(
         symbols[interner.intern("Child")]
             .schema()
@@ -102,6 +102,21 @@ fn any_ref_cannot_be_used_as_a_base_class() {
 fn null_still_rejects_non_class_targets() {
     let codes = diagnostic_codes("func Bad() -> Int32 { return null; }");
     assert_eq!(codes, ["TYPE_ERR"], "{codes:?}");
+}
+
+#[test]
+fn any_ref_is_not_source_visible() {
+    for source in [
+        "func Bad(value: AnyRef) {}",
+        "func Bad() -> wref<AnyRef> { return null; }",
+        "func Bad() { let value = new AnyRef(); value; }",
+    ] {
+        let codes = diagnostic_codes(source);
+        assert!(
+            codes.iter().any(|code| code == "UNRESOLVED_TYPE"),
+            "{source}: {codes:?}"
+        );
+    }
 }
 
 #[test]
@@ -185,8 +200,8 @@ fn null_conditional_stays_weak_next_to_a_weak_sibling() {
 
 #[test]
 fn patch_annotations_cannot_target_any_ref() {
-    // `AnyRef` has no engine representation, so adding members to it would
-    // reference a class the backend never emits.
+    // `AnyRef` is compiler-internal and has no engine representation, so user
+    // code cannot even name it as a patch target.
     for source in [
         "@addField(AnyRef) let value: Int32;",
         "@addMethod(AnyRef) func Value() {}",
@@ -194,6 +209,6 @@ fn patch_annotations_cannot_target_any_ref() {
         "@replaceMethod(AnyRef) func Value() {}",
     ] {
         let codes = diagnostic_codes(source);
-        assert_eq!(codes, ["INVALID_ANN_USE"], "{source}");
+        assert_eq!(codes, ["UNRESOLVED_TYPE"], "{source}");
     }
 }

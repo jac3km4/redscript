@@ -91,12 +91,17 @@ impl<'ctx> Symbols<'ctx> {
             ),
         );
 
-        // Synthetic top of the class hierarchy. It has no engine representation:
-        // coalescing rewrites it to `ISerializable` (or `IScriptable` when the
-        // engine root is absent). Inserting it as the root's base keeps every
-        // class a subtype of it without special-casing the type relations.
+        // Synthetic top of the class hierarchy. It has no engine representation
+        // and is abstract, so user code cannot instantiate it; coalescing rewrites
+        // it to `ISerializable` (or `IScriptable` when the engine root is absent).
+        // Inserting it as the root's base keeps every class a subtype of it
+        // without special-casing the type relations.
         let mut any_ref = Aggregate::default();
-        any_ref.set_flags(AggregateFlags::new().with_is_synthetic(true));
+        any_ref.set_flags(
+            AggregateFlags::new()
+                .with_is_synthetic(true)
+                .with_is_abstract(true),
+        );
         types.insert(
             predef::ANY_REF,
             TypeDef::new(

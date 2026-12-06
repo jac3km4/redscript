@@ -306,6 +306,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn synthetic_roots_materialize_to_the_engine_root() {
+        // `AnyRef` is compiler-internal and has no engine representation, so a
+        // stray mention must name the concrete root instead.
+        let symbols = Symbols::with_default_types();
+        assert!(symbols.is_synthetic_type(predef::ANY_REF));
+        let text = typ_planned(&Type::nullary(predef::ANY_REF), &symbols, None).unwrap();
+        assert_eq!(text, "IScriptable");
+    }
+
+    #[test]
     fn identifiers_preserve_valid_names_and_reject_invalid_or_reserved_names() {
         for name in [
             "_", "_value2", "Run", "value123", "Override", "null", "Name",

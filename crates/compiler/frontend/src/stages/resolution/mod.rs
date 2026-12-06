@@ -427,6 +427,14 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                 let mut type_scope = type_scope.clone();
                 let mut func_scope = func_scope.clone();
 
+                // `AnyRef` is the compiler-internal root the boot library declares
+                // its reference intrinsics over, so authored sources must not name
+                // it. The boot module is resolved in the same pass, so gate it here
+                // instead of dropping it from `Scope` entirely.
+                if module.span.is_some_and(|span| span.file.is_boot()) {
+                    type_scope.add("AnyRef", TypeRef::Id(predef::ANY_REF));
+                }
+
                 for entry in &module.imports {
                     self.module_map.visit_import(
                         &entry.import,
@@ -672,8 +680,9 @@ impl<'scope, 'ctx> Scope<'scope, 'ctx> {
     pub fn new(symbols: &Symbols<'ctx>) -> Self {
         let mut types = TypeEnv::with_default_types();
         for (id, _) in symbols.types() {
-            // Internal type constructors are not source-visible.
-            if id == predef::STATIC_ARRAY || id == predef::SIZE {
+            // Internal type constructors and the synthetic `AnyRef` root are not
+            // source-visible. `AnyRef` is re-exposed to boot modules only.
+            if id == predef::STATIC_ARRAY || id == predef::SIZE || id == predef::ANY_REF {
                 continue;
             }
             if let Some(name) = id.as_name() {

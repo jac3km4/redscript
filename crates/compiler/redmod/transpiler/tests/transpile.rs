@@ -1137,10 +1137,10 @@ fn non_side_effectful_arrays_transpile_without_order_errors() {
 }
 
 #[test]
-fn synthetic_any_ref_materializes_to_the_engine_root() {
-    // `AnyRef` has no engine representation, so a declared signature must name
-    // the concrete root the backend emits instead.
-    let output = convert("func Echo(value: AnyRef) -> AnyRef { return value; }");
+fn null_returns_materialize_to_the_engine_root() {
+    // `AnyRef` is compiler-internal and not source-visible, so an inferred `null`
+    // must be emitted as the concrete engine root.
+    let output = convert("func Echo() -> IScriptable { return null; }");
     assert!(!output.contains("AnyRef"), "{output}");
     assert!(output.contains("IScriptable"), "{output}");
 }
