@@ -6,8 +6,8 @@ use redscript_community_ast::{self as ast, FileId, Span};
 
 use super::constants::{annotation, ident};
 use super::{
-    BitStructOps, NameResolution, ParsedAggregate, convert_visibility, derive_new,
-    extract_field_hint, extract_field_properties,
+    Annotations, BitStructOps, NameResolution, ParsedAggregate, convert_visibility, derive_new,
+    reject_unused_qualifiers,
 };
 use crate::lower::TypeEnv;
 use crate::stages::infer::{ClassItem, FieldItem, FuncItem};
@@ -27,7 +27,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             id,
             file,
             path: decl_path,
-            meta,
+            mut meta,
             aggregate,
             items,
         }: ParsedAggregate<'ctx>,
@@ -51,21 +51,31 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             .unwrap_or_default()
             .with_is_import_only(is_import_only)
             .with_is_native(is_native)
-            .with_is_final(qs.take_flag(ast::ItemQualifiers::FINAL))
-            .with_is_abstract(qs.take_flag(ast::ItemQualifiers::ABSTRACT))
+            .with_is_final(!is_struct && qs.take_flag(ast::ItemQualifiers::FINAL))
+            .with_is_abstract(!is_struct && qs.take_flag(ast::ItemQualifiers::ABSTRACT))
             .with_is_test_only(qs.take_flag(ast::ItemQualifiers::TEST_ONLY))
             .with_is_struct(is_struct);
 
-        if !qs.is_empty() {
-            self.reporter
-                .report(Diagnostic::UnusedItemQualifiers(qs, name_span));
-        }
+        reject_unused_qualifiers(qs, name_span, self.reporter);
 
         let mut implementations = HashMap::default();
         let mut derive_new = None;
         let mut private_constructor_hint = None;
 
-        for (mut ann, ann_span) in meta.annotations {
+        meta.annotations.reject_unmatched(
+            |ann, _| {
+                matches!(
+                    ann.name,
+                    annotation::NAME_IMPLEMENTATION
+                        | annotation::DERIVE_NEW
+                        | annotation::PRIVATE_CONSTRUCTOR
+                )
+            },
+            self.reporter,
+        );
+        let header_annotations = meta.annotations.into_vec();
+        for (mut ann, ann_span) in header_annotations {
+            let ann_name = ann.name;
             match (ann.name, &mut ann.args[..]) {
                 (
                     annotation::NAME_IMPLEMENTATION,
@@ -106,16 +116,30 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                         self.reporter.report(Diagnostic::DuplicateImpl(*type_span));
                     }
                 }
-                (annotation::DERIVE_NEW, []) => derive_new = Some(ann_span),
+                (annotation::DERIVE_NEW, []) => {
+                    if derive_new.replace(ann_span).is_some() {
+                        self.reporter.report(Diagnostic::DuplicateAnnotation(
+                            annotation::DERIVE_NEW,
+                            ann_span,
+                        ));
+                    }
+                }
                 (
                     annotation::PRIVATE_CONSTRUCTOR,
                     [(ast::Expr::Constant(ast::Constant::String(msg)), _)],
                 ) => {
-                    private_constructor_hint = Some(mem::take(msg));
+                    if private_constructor_hint.is_some() {
+                        self.reporter.report(Diagnostic::DuplicateAnnotation(
+                            annotation::PRIVATE_CONSTRUCTOR,
+                            ann_span,
+                        ));
+                    } else {
+                        private_constructor_hint = Some(mem::take(msg));
+                    }
                 }
                 _ => {
                     self.reporter
-                        .report(Diagnostic::UnknownAnnotation(ann.name, ann_span));
+                        .report(Diagnostic::UnknownAnnotation(ann_name, ann_span));
                 }
             }
         }
@@ -140,27 +164,47 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             Visibility::Private
         };
 
-        for (member_index, (mut item, item_span)) in items {
+        for (member_index, (item, item_span)) in items {
             let visibility = item
                 .visibility
                 .map_or(default_visibility, convert_visibility);
 
             match item.item {
                 ast::Item::Function(mut func) => {
-                    super::extract_function_properties(&mut item.annotations, &mut func.properties);
-                    for (ann, ann_span) in &item.annotations {
-                        if ann.name == annotation::HINT {
-                            self.reporter
-                                .report(Diagnostic::UnknownAnnotation(ann.name, *ann_span));
-                        }
-                    }
+                    let mut annotations = Annotations::new(item.annotations);
                     let (name, name_span) = func.name;
-                    let qs = item.qualifiers;
 
                     let flags = self
-                        .process_method_flags(qs, &func, cls_flags, name_span)
+                        .process_method_flags(item.qualifiers, &func, cls_flags, name_span)
                         .with_visibility(visibility)
                         .with_has_implicit_visibility(item.visibility.is_none());
+
+                    let profile_supported = func.body.is_some() && !flags.is_native();
+                    annotations.reject_unmatched(
+                        |ann, _| profile_supported && ann.name == annotation::PROFILE,
+                        self.reporter,
+                    );
+                    let mut profile_seen = false;
+                    for (ann, ann_span) in annotations.into_vec() {
+                        let [(ast::Expr::Constant(ast::Constant::String(label)), _)] =
+                            &ann.args[..]
+                        else {
+                            self.reporter.report(Diagnostic::UnknownAnnotation(
+                                annotation::PROFILE,
+                                ann_span,
+                            ));
+                            continue;
+                        };
+                        if profile_seen {
+                            self.reporter.report(Diagnostic::DuplicateAnnotation(
+                                annotation::PROFILE,
+                                ann_span,
+                            ));
+                        } else {
+                            func.properties.profile = Some(label.clone());
+                            profile_seen = true;
+                        }
+                    }
 
                     let (func_t, type_scope) = self.create_function_env(&func, &types);
                     if func_t.conversion().is_some() {
@@ -217,24 +261,56 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                         } else {
                             visibility
                         };
-                    let (typ, span) = let_.typ.as_ref();
 
+                    let mut annotations = Annotations::new(item.annotations);
+                    annotations.reject_unmatched(
+                        |ann, _| {
+                            matches!(ann.name, annotation::RUNTIME_PROPERTY | annotation::HINT)
+                        },
+                        self.reporter,
+                    );
+                    let field_annotations = annotations.into_vec();
+
+                    let mut properties = Vec::new();
+                    let mut hint = None;
+                    for (ann, ann_span) in field_annotations {
+                        let ann_name = ann.name;
+                        match (ann.name, &ann.args[..]) {
+                            (
+                                annotation::RUNTIME_PROPERTY,
+                                [
+                                    (ast::Expr::Constant(ast::Constant::String(key)), _),
+                                    (ast::Expr::Constant(ast::Constant::String(value)), _),
+                                ],
+                            ) => properties.push((key.clone(), value.clone())),
+                            (
+                                annotation::HINT,
+                                [(ast::Expr::Constant(ast::Constant::String(value)), _)],
+                            ) => {
+                                if hint.replace(value.clone()).is_some() {
+                                    self.reporter.report(Diagnostic::DuplicateAnnotation(
+                                        annotation::HINT,
+                                        ann_span,
+                                    ));
+                                }
+                            }
+                            _ => self
+                                .reporter
+                                .report(Diagnostic::UnknownAnnotation(ann_name, ann_span)),
+                        }
+                    }
+
+                    let (typ, span) = let_.typ.as_ref();
                     let Some(typ) =
                         self.reporter
                             .unwrap_err(types.resolve(typ, &self.symbols, *span))
                     else {
+                        reject_unused_qualifiers(item.qualifiers, name_span, self.reporter);
                         continue;
                     };
                     let flags = self
                         .process_field_flags(item.qualifiers, cls_flags, &typ, name_span)
                         .with_visibility(visibility);
-
-                    let properties = extract_field_properties(&mut item.annotations);
-                    let hint = extract_field_hint(&mut item.annotations);
-                    for (ann, ann_span) in &item.annotations {
-                        self.reporter
-                            .report(Diagnostic::UnknownAnnotation(ann.name, *ann_span));
-                    }
 
                     let field = Field::new(flags, typ, properties, item.doc, Some(name_span))
                         .with_hint(hint);
@@ -256,14 +332,8 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     }
                 }
                 ast::Item::Default(default) => {
-                    for (ann, span) in item.annotations {
-                        self.reporter
-                            .report(Diagnostic::UnknownAnnotation(ann.name, span));
-                    }
-                    if !item.qualifiers.is_empty() {
-                        self.reporter
-                            .report(Diagnostic::UnusedItemQualifiers(item.qualifiers, item_span));
-                    }
+                    Annotations::new(item.annotations).reject_remaining(self.reporter);
+                    reject_unused_qualifiers(item.qualifiers, item_span, self.reporter);
                     defaults.push((default, item_span));
                 }
                 ast::Item::Import(_) => self.reporter.report(Diagnostic::UnexpectedItem(
@@ -374,10 +444,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             .with_is_callback(qs.take_flag(ast::ItemQualifiers::CALLBACK))
             .with_is_unimplemented(func.body.is_none() && !is_native && !is_final && !is_static);
 
-        if !qs.is_empty() {
-            self.reporter
-                .report(Diagnostic::UnusedItemQualifiers(qs, span));
-        }
+        reject_unused_qualifiers(qs, span, self.reporter);
 
         if parent_flags.is_struct() && !flags.is_static() {
             self.reporter
@@ -418,10 +485,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             .with_is_test_only(qs.take_flag(ast::ItemQualifiers::TEST_ONLY))
             .with_is_persistent(qs.take_flag(ast::ItemQualifiers::PERSISTENT));
 
-        if !qs.is_empty() {
-            self.reporter
-                .report(Diagnostic::UnusedItemQualifiers(qs, span));
-        }
+        reject_unused_qualifiers(qs, span, self.reporter);
 
         if flags.is_persistent() && !matches!(typ, Type::Data(app) if can_be_persisted(app)) {
             self.reporter

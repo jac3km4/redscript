@@ -3,18 +3,8 @@ use super::*;
 impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
     pub(super) fn process_enum(&mut self, entry: ParsedEnum<'ctx>) {
         let (enum_name, name_span) = entry.enum_.name;
-        for (ann, ann_span) in &entry.meta.annotations {
-            if ann.name == annotation::HINT {
-                self.reporter
-                    .report(Diagnostic::UnknownAnnotation(ann.name, *ann_span));
-            }
-        }
-
-        let qs = entry.meta.qualifiers;
-        if !qs.is_empty() {
-            self.reporter
-                .report(Diagnostic::UnusedItemQualifiers(qs, name_span));
-        }
+        entry.meta.annotations.reject_remaining(self.reporter);
+        reject_unused_qualifiers(entry.meta.qualifiers, name_span, self.reporter);
 
         let storage = entry.enum_.storage.as_ref().and_then(|(typ, span)| {
             let storage = match typ {

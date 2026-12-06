@@ -8,7 +8,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             file,
             path,
             meta,
-            function,
+            mut function,
             annotation,
         }: ParsedFunction<'ctx>,
         types: &TypeEnv<'a, 'ctx>,
@@ -16,28 +16,96 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         variants: &mut Vec<FreeFunctionIndex>,
     ) -> Option<FuncItemKind<'a, 'ctx>> {
         let (name, name_span) = function.name;
-        let (func_t, type_scope) = self.create_function_env(&function, types);
         let param_names = function.param_names().collect::<Box<[_]>>();
         let span = meta.span;
 
+        let mut annotations = meta.annotations;
+
         // `@acceptStaticArrays` is only meaningful on an `@intrinsic` (which is
-        // itself restricted to the boot library). Invalid uses are rejected here
-        // and never generate a variant.
-        let accept_static_arrays = match meta
-            .annotations
-            .iter()
-            .find(|(ann, _)| ann.name == annotation::ACCEPT_STATIC_ARRAYS)
-        {
-            Some((_, ann_span))
-                if !matches!(&annotation, Some(FunctionAnnotation::Intrinsic(_))) =>
-            {
-                self.reporter
-                    .report(Diagnostic::IncompatibleAnnotations(*ann_span));
-                false
+        // itself restricted to the boot library). `@profile` is only consumed
+        // by the monomorphizer for functions with bodies, so declarations that
+        // cannot carry one must not swallow it.
+        let profile_supported = function.body.is_some()
+            && !meta.qualifiers.contains(ast::ItemQualifiers::NATIVE)
+            && !matches!(annotation, Some(FunctionAnnotation::Intrinsic(_)));
+        annotations.reject_unmatched(
+            |ann, _| {
+                ann.name == annotation::ACCEPT_STATIC_ARRAYS
+                    || (profile_supported && ann.name == annotation::PROFILE)
+            },
+            self.reporter,
+        );
+
+        let mut accept_static_arrays = false;
+        let mut accept_static_arrays_span = None;
+        let mut profile_seen = false;
+        for (ann, ann_span) in annotations.into_vec() {
+            match ann.name {
+                annotation::ACCEPT_STATIC_ARRAYS => {
+                    if !ann.args.is_empty() {
+                        self.reporter.report(Diagnostic::UnknownAnnotation(
+                            annotation::ACCEPT_STATIC_ARRAYS,
+                            ann_span,
+                        ));
+                    } else if accept_static_arrays {
+                        self.reporter.report(Diagnostic::DuplicateAnnotation(
+                            annotation::ACCEPT_STATIC_ARRAYS,
+                            ann_span,
+                        ));
+                    } else {
+                        accept_static_arrays = true;
+                        accept_static_arrays_span = Some(ann_span);
+                    }
+                }
+                annotation::PROFILE => {
+                    let [(ast::Expr::Constant(ast::Constant::String(label)), _)] = &ann.args[..]
+                    else {
+                        self.reporter
+                            .report(Diagnostic::UnknownAnnotation(annotation::PROFILE, ann_span));
+                        continue;
+                    };
+                    if profile_seen {
+                        self.reporter.report(Diagnostic::DuplicateAnnotation(
+                            annotation::PROFILE,
+                            ann_span,
+                        ));
+                    } else {
+                        function.properties.profile = Some(label.clone());
+                        profile_seen = true;
+                    }
+                }
+                _ => unreachable!(),
             }
-            Some(_) => true,
-            None => false,
-        };
+        }
+        if accept_static_arrays
+            && !matches!(annotation, Some(FunctionAnnotation::Intrinsic(_)))
+            && let Some(ann_span) = accept_static_arrays_span
+        {
+            self.reporter
+                .report(Diagnostic::IncompatibleAnnotations(ann_span));
+        }
+
+        let (func_t, type_scope) = self.create_function_env(&function, types);
+
+        // Replacements and wrappers reuse the target method's flags, so their
+        // own item qualifiers have no effect. `cb` stays accepted: it is needed
+        // by the legacy `Void`-to-`Bool` callback lookup fallback and by
+        // REDmod `event` declarations.
+        if matches!(
+            &annotation,
+            Some(FunctionAnnotation::Replace(_) | FunctionAnnotation::Wrap(_))
+        ) {
+            let mut qs = meta.qualifiers;
+            qs.take_flag(ast::ItemQualifiers::CALLBACK);
+            reject_unused_qualifiers(qs, name_span, self.reporter);
+        }
+
+        if annotation.is_some() && func_t.conversion().is_some() {
+            self.reporter.report(Diagnostic::UnexpectedItem(
+                "conversion declarations must be free functions",
+                name_span,
+            ));
+        }
 
         let mut intrinsic: Option<ir::Intrinsic> = None;
         let mut replaced: Option<MethodId<'ctx>> = None;
@@ -233,7 +301,9 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             let variant =
                 FreeFunction::new_intrinsic(variant_t, intrinsic, meta.doc, Some(name_span));
             let qualified_path: QualifiedName<'ctx> = std::iter::once(name).collect();
-            let variant_index = self.symbols.add_free_function(qualified_path.clone(), variant);
+            let variant_index = self
+                .symbols
+                .add_free_function(qualified_path.clone(), variant);
             variants.push(variant_index);
             let res = self
                 .module_map
@@ -265,82 +335,113 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         types: &TypeEnv<'a, 'ctx>,
         declarations: &mut Vec<(ast::FileId, DeclarationPath, ResolvedDeclaration<'ctx>)>,
     ) -> Option<FieldItem<'ctx, FieldId<'ctx>>> {
-        let mut doc = meta.doc;
+        let doc = meta.doc;
         let (name, name_span) = field.name;
-        let mut id = None;
 
         let mut annotations = meta.annotations;
-        let mut properties = extract_field_properties(&mut annotations);
-        let mut hint = extract_field_hint(&mut annotations);
+        annotations.reject_unmatched(
+            |ann, _| {
+                matches!(
+                    ann.name,
+                    annotation::ADD_FIELD | annotation::RUNTIME_PROPERTY | annotation::HINT
+                )
+            },
+            self.reporter,
+        );
+        let field_annotations = annotations.into_vec();
 
-        for (ann, ann_span) in &annotations {
+        let mut add_fields = Vec::new();
+        let mut properties = Vec::new();
+        let mut hint = None;
+        for (ann, ann_span) in field_annotations {
+            let ann_name = ann.name;
             match (ann.name, &ann.args[..]) {
-                (annotation::ADD_FIELD, &[(ast::Expr::Ident(type_name), span)]) => {
-                    let (parent_t, agg) =
-                        self.resolve_annotated_aggregate(type_name, types, span)?;
-                    let flags = agg.flags();
-
-                    if agg.is_user_defined() {
+                (annotation::ADD_FIELD, [(ast::Expr::Ident(type_name), type_span)]) => {
+                    add_fields.push((*type_name, *type_span, ann_span));
+                }
+                (
+                    annotation::RUNTIME_PROPERTY,
+                    [
+                        (ast::Expr::Constant(ast::Constant::String(key)), _),
+                        (ast::Expr::Constant(ast::Constant::String(value)), _),
+                    ],
+                ) => properties.push((key.clone(), value.clone())),
+                (annotation::HINT, [(ast::Expr::Constant(ast::Constant::String(value)), _)]) => {
+                    if hint.replace(value.clone()).is_some() {
                         self.reporter
-                            .report(Diagnostic::UserSymbolAnnotation(name_span));
-                    }
-
-                    if flags.is_fully_defined() {
-                        self.reporter
-                            .report(Diagnostic::FullyDefinedNativeTypeFieldAddition(name_span));
-                    } else if flags.is_struct() && !flags.is_native() {
-                        self.reporter
-                            .report(Diagnostic::ScriptedStructFieldAddition(name_span));
-                    }
-
-                    let (typ, span) = field.typ.as_ref();
-                    let typ = self
-                        .reporter
-                        .unwrap_err(types.resolve(typ, &self.symbols, *span))?;
-                    let visibility = meta
-                        .visibility
-                        .map_or(Visibility::Private, convert_visibility);
-                    let flags = self
-                        .process_field_flags(meta.qualifiers, flags, &typ, name_span)
-                        .with_visibility(visibility);
-
-                    let field = Field::new(
-                        flags,
-                        typ,
-                        mem::take(&mut properties),
-                        mem::take(&mut doc),
-                        Some(name_span),
-                    )
-                    .with_hint(hint.take());
-
-                    if let Ok(idx) = self.symbols[parent_t]
-                        .schema_mut()
-                        .as_aggregate_mut()
-                        .unwrap()
-                        .fields_mut()
-                        .add(name, field)
-                    {
-                        id = Some(FieldId::new(parent_t, idx));
-                    } else {
-                        self.reporter
-                            .report(Diagnostic::AddFieldConflict(name_span));
-                        return None;
+                            .report(Diagnostic::DuplicateAnnotation(annotation::HINT, ann_span));
                     }
                 }
-                _ => {
-                    self.reporter
-                        .report(Diagnostic::UnknownAnnotation(ann.name, *ann_span));
-                }
+                _ => self
+                    .reporter
+                    .report(Diagnostic::UnknownAnnotation(ann_name, ann_span)),
             }
         }
 
-        let Some(id) = id else {
+        let Some(&(type_name, type_span, _)) = add_fields.first() else {
+            reject_unused_qualifiers(meta.qualifiers, name_span, self.reporter);
             self.reporter.report(Diagnostic::UnexpectedItem(
                 "fields cannot be declared at module scope",
                 name_span,
             ));
             return None;
         };
+        for (_, _, ann_span) in add_fields.iter().skip(1) {
+            self.reporter.report(Diagnostic::DuplicateAnnotation(
+                annotation::ADD_FIELD,
+                *ann_span,
+            ));
+        }
+
+        let Some((parent_t, agg)) = self.resolve_annotated_aggregate(type_name, types, type_span)
+        else {
+            reject_unused_qualifiers(meta.qualifiers, name_span, self.reporter);
+            return None;
+        };
+        let flags = agg.flags();
+
+        if agg.is_user_defined() {
+            self.reporter
+                .report(Diagnostic::UserSymbolAnnotation(name_span));
+        }
+
+        if flags.is_fully_defined() {
+            self.reporter
+                .report(Diagnostic::FullyDefinedNativeTypeFieldAddition(name_span));
+        } else if flags.is_struct() && !flags.is_native() {
+            self.reporter
+                .report(Diagnostic::ScriptedStructFieldAddition(name_span));
+        }
+
+        let (typ, span) = field.typ.as_ref();
+        let Some(typ) = self
+            .reporter
+            .unwrap_err(types.resolve(typ, &self.symbols, *span))
+        else {
+            reject_unused_qualifiers(meta.qualifiers, name_span, self.reporter);
+            return None;
+        };
+        let visibility = meta
+            .visibility
+            .map_or(Visibility::Private, convert_visibility);
+        let flags = self
+            .process_field_flags(meta.qualifiers, flags, &typ, name_span)
+            .with_visibility(visibility);
+
+        let added_field = Field::new(flags, typ, properties, doc, Some(name_span)).with_hint(hint);
+
+        let Ok(idx) = self.symbols[parent_t]
+            .schema_mut()
+            .as_aggregate_mut()
+            .unwrap()
+            .fields_mut()
+            .add(name, added_field)
+        else {
+            self.reporter
+                .report(Diagnostic::AddFieldConflict(name_span));
+            return None;
+        };
+        let id = FieldId::new(parent_t, idx);
         // Record even valueless added fields; the transpiler still emits them.
         declarations.push((file, path, ResolvedDeclaration::Field(id)));
 

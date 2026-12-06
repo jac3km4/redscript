@@ -59,8 +59,10 @@ pub enum Diagnostic<'ctx> {
     AnnotatedMethodNotFound(FunctionAnnotation<'ctx>, Span),
     #[error("`{0}` cannot target a native method")]
     NativeMethodAnnotation(FunctionAnnotation<'ctx>, Span),
-    #[error("the annotations on this function are incompatible with each other")]
+    #[error("the annotations on this declaration are incompatible with each other")]
     IncompatibleAnnotations(Span),
+    #[error("the `@{0}` annotation is declared more than once")]
+    DuplicateAnnotation(&'static str, Span),
     #[error("this class is missing required method implementations:\n{}", sep_by(&*.0, "\n"))]
     MissingMethodImpls(Box<[FunctionSignature<'ctx, PolyType<'ctx>>]>, Span),
     #[error("this class contains a duplicated implementation of the `{0}` method")]
@@ -193,6 +195,7 @@ impl<'ctx> Diagnostic<'ctx> {
                 DiagnosticLevel::Pedantic
             }
             Self::UnusedItemQualifiers(_, _)
+            | Self::DuplicateAnnotation(_, _)
             | Self::DuplicateVariantName(_, _, _)
             | Self::UnusedLocal(..)
             | Self::AddFieldConflict(_)
@@ -252,6 +255,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::AnnotatedMethodNotFound(_, span)
             | Self::NativeMethodAnnotation(_, span)
             | Self::IncompatibleAnnotations(span)
+            | Self::DuplicateAnnotation(_, span)
             | Self::MissingMethodImpls(_, span)
             | Self::DuplicateMethod(_, span, _)
             | Self::FinalMethodOverride(_, span, _)
@@ -312,6 +316,7 @@ impl<'ctx> Diagnostic<'ctx> {
             Self::MissingFunctionBody(_) => "MISSING_BODY",
             Self::UnexpectedFunctionBody(_) => "UNEXPECTED_BODY",
             Self::UnusedItemQualifiers(_, _) => "UNUSED_ITEM_QUALIFIERS",
+            Self::DuplicateAnnotation(_, _) => "DUP_ANNOTATION",
             Self::UnknownIntrinsic(_, _) => "INVALID_INTRINSIC",
             Self::IntrinsicOutsideBoot(_) => "BOOT_ONLY_ANNOTATION",
             Self::UnexpectedItem(_, _) => "UNEXPECTED_ITEM",

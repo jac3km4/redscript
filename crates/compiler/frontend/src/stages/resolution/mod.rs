@@ -23,11 +23,14 @@ use crate::{
 };
 
 mod aggregate;
+mod annotations;
 pub(super) mod constants;
 mod derive_new;
 mod enums;
 mod functions;
 mod validation;
+
+use annotations::Annotations;
 
 #[derive(Debug)]
 pub struct NameResolution<'scope, 'ctx> {
@@ -93,7 +96,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             }
 
             let mut item_meta = ParsedMeta {
-                annotations,
+                annotations: Annotations::new(annotations),
                 visibility,
                 qualifiers,
                 doc,
@@ -102,16 +105,8 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             let is_public = matches!(item_meta.visibility, Some(ast::Visibility::Public));
             match item {
                 ast::Item::Import(import) => {
-                    for (ann, ann_span) in &item_meta.annotations {
-                        if ann.name == annotation::HINT {
-                            self.reporter
-                                .report(Diagnostic::UnknownAnnotation(ann.name, *ann_span));
-                        }
-                    }
-                    if !qualifiers.is_empty() {
-                        self.reporter
-                            .report(Diagnostic::UnusedItemQualifiers(qualifiers, item_span));
-                    }
+                    item_meta.annotations.reject_remaining(self.reporter);
+                    reject_unused_qualifiers(item_meta.qualifiers, item_span, self.reporter);
                     imports.push(ParsedImport {
                         import,
                         span: item_span,
@@ -157,19 +152,51 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     // we initialize and add a stub to enable the compiler to automatically
                     // resolve the ref type whenever the type is used
                     let mut flags = AggregateFlags::new();
-                    item_meta
-                        .annotations
-                        .retain(|(ann, _)| match (ann.name, &ann.args[..]) {
-                            (annotation::NEVER_REF, &[]) => {
-                                flags.set_is_never_ref(true);
-                                false
+                    if !is_struct {
+                        let mut never_ref = None;
+                        let mut mixed_ref = None;
+                        let reference_annotations = item_meta
+                            .annotations
+                            .extract_if(|ann, _| {
+                                matches!(ann.name, annotation::NEVER_REF | annotation::MIXED_REF)
+                            })
+                            .collect::<Vec<_>>();
+                        for (ann, ann_span) in reference_annotations {
+                            let ann_name = ann.name;
+                            if !ann.args.is_empty() {
+                                self.reporter
+                                    .report(Diagnostic::UnknownAnnotation(ann_name, ann_span));
+                                continue;
                             }
-                            (annotation::MIXED_REF, &[]) => {
-                                flags.set_is_mixed_ref(true);
-                                false
+                            match ann_name {
+                                annotation::NEVER_REF => {
+                                    if never_ref.replace(ann_span).is_some() {
+                                        self.reporter.report(Diagnostic::DuplicateAnnotation(
+                                            annotation::NEVER_REF,
+                                            ann_span,
+                                        ));
+                                    } else {
+                                        flags.set_is_never_ref(true);
+                                    }
+                                }
+                                annotation::MIXED_REF => {
+                                    if mixed_ref.replace(ann_span).is_some() {
+                                        self.reporter.report(Diagnostic::DuplicateAnnotation(
+                                            annotation::MIXED_REF,
+                                            ann_span,
+                                        ));
+                                    } else {
+                                        flags.set_is_mixed_ref(true);
+                                    }
+                                }
+                                _ => unreachable!(),
                             }
-                            _ => true,
-                        });
+                        }
+                        if let (Some(_), Some(mixed_span)) = (never_ref, mixed_ref) {
+                            self.reporter
+                                .report(Diagnostic::IncompatibleAnnotations(mixed_span));
+                        }
+                    }
                     let mut stub = Aggregate::default();
                     stub.set_flags(flags);
                     let schema = TypeSchema::Aggregate(stub.into());
@@ -189,7 +216,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                         classes.push(parsed);
                     }
                 }
-                ast::Item::Function(mut function) => {
+                ast::Item::Function(function) => {
                     // `@intrinsic` maps a declaration straight onto assembler
                     // instructions, so it stays reserved for the compiler-owned
                     // boot library. Rejecting the whole item keeps a half-built
@@ -204,10 +231,6 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                             .report(Diagnostic::IntrinsicOutsideBoot(*ann_span));
                         continue;
                     }
-                    extract_function_properties(
-                        &mut item_meta.annotations,
-                        &mut function.properties,
-                    );
                     let (name, name_span) = function.name;
                     let path = QualifiedName::from_base_and_name(path_root, name);
                     let index = self
@@ -215,20 +238,24 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                         .add_free_function(path.clone(), FreeFunction::default());
 
                     let mut annotation: Option<FunctionAnnotation<'_>> = None;
-
-                    for (ann, ann_span) in &item_meta.annotations {
-                        match (ann.name, &ann.args[..]) {
-                            (
+                    let patch_annotations = item_meta
+                        .annotations
+                        .extract_if(|ann, _| {
+                            matches!(
+                                ann.name,
                                 annotation::INTRINSIC
-                                | annotation::WRAP_METHOD
-                                | annotation::REPLACE_METHOD
-                                | annotation::ADD_METHOD,
-                                _,
-                            ) if annotation.is_some() => {
+                                    | annotation::WRAP_METHOD
+                                    | annotation::REPLACE_METHOD
+                                    | annotation::ADD_METHOD
+                            )
+                        })
+                        .collect::<Vec<_>>();
+                    for (ann, ann_span) in patch_annotations {
+                        match (ann.name, &ann.args[..]) {
+                            (_, _) if annotation.is_some() => {
                                 self.reporter
-                                    .report(Diagnostic::IncompatibleAnnotations(*ann_span));
+                                    .report(Diagnostic::IncompatibleAnnotations(ann_span));
                             }
-                            (annotation::ACCEPT_STATIC_ARRAYS, []) => {}
                             (annotation::INTRINSIC, &[(ast::Expr::Ident(name), span)]) => {
                                 let intrinsic = ir::Intrinsic::try_from(name).map_err(|name| {
                                     Diagnostic::UnknownIntrinsic(name.into(), span)
@@ -249,7 +276,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                             }
                             _ => {
                                 self.reporter
-                                    .report(Diagnostic::UnknownAnnotation(ann.name, *ann_span));
+                                    .report(Diagnostic::UnknownAnnotation(ann.name, ann_span));
                             }
                         }
                     }
@@ -298,10 +325,14 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                         enum_,
                     });
                 }
-                ast::Item::Default(_) => self.reporter.report(Diagnostic::UnexpectedItem(
-                    "field defaults must be declared inside an aggregate",
-                    item_span,
-                )),
+                ast::Item::Default(_) => {
+                    item_meta.annotations.reject_remaining(self.reporter);
+                    reject_unused_qualifiers(item_meta.qualifiers, item_span, self.reporter);
+                    self.reporter.report(Diagnostic::UnexpectedItem(
+                        "field defaults must be declared inside an aggregate",
+                        item_span,
+                    ));
+                }
                 ast::Item::Let(let_) => {
                     lets.push(ParsedLet {
                         file,
@@ -501,54 +532,6 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
     }
 }
 
-fn extract_field_hint<'ctx>(
-    anns: &mut Vec<ast::Spanned<ast::SourceAnnotation<'ctx>>>,
-) -> Option<Cow<'ctx, str>> {
-    let mut hint = None;
-    anns.retain(|(ann, _)| match (ann.name, &*ann.args) {
-        (annotation::HINT, [(ast::Expr::Constant(ast::Constant::String(value)), _)]) => {
-            hint = Some(value.clone());
-            false
-        }
-        _ => true,
-    });
-    hint
-}
-
-fn extract_function_properties<'ctx>(
-    anns: &mut Vec<ast::Spanned<ast::SourceAnnotation<'ctx>>>,
-    properties: &mut ast::FunctionProperties<'ctx>,
-) {
-    anns.retain(|(ann, _)| match (ann.name, &*ann.args) {
-        (annotation::PROFILE, [(ast::Expr::Constant(ast::Constant::String(label)), _)]) => {
-            properties.profile = Some(label.clone());
-            false
-        }
-        _ => true,
-    });
-}
-
-fn extract_field_properties<'ctx>(
-    anns: &mut Vec<ast::Spanned<ast::SourceAnnotation<'ctx>>>,
-) -> Vec<(Cow<'ctx, str>, Cow<'ctx, str>)> {
-    let mut results = vec![];
-    anns.retain(|(ann, _)| match (ann.name, &*ann.args) {
-        (
-            annotation::RUNTIME_PROPERTY,
-            [
-                (ast::Expr::Constant(ast::Constant::String(key)), _),
-                (ast::Expr::Constant(ast::Constant::String(val)), _),
-            ],
-        ) => {
-            results.push((key.clone(), val.clone()));
-            false
-        }
-        _ => true,
-    });
-
-    results
-}
-
 fn process_conditionals<'ctx>(
     annotations: &mut Vec<Spanned<ast::SourceAnnotation<'ctx>>>,
     evaluator: &Evaluator<'ctx>,
@@ -589,7 +572,7 @@ struct ResolutionStageModule<'ctx> {
 
 #[derive(Debug)]
 struct ParsedMeta<'ctx> {
-    annotations: Vec<ast::Spanned<ast::SourceAnnotation<'ctx>>>,
+    annotations: Annotations<'ctx>,
     visibility: Option<ast::Visibility>,
     qualifiers: ast::ItemQualifiers,
     doc: Box<[&'ctx str]>,
@@ -714,6 +697,16 @@ impl<'scope, 'ctx> Scope<'scope, 'ctx> {
         let types = self.types.push_scope(types);
         let funcs = self.funcs.push_scope(funcs);
         Scope { types, funcs }
+    }
+}
+
+fn reject_unused_qualifiers(
+    qualifiers: ast::ItemQualifiers,
+    span: Span,
+    reporter: &mut CompileErrorReporter<'_>,
+) {
+    if !qualifiers.is_empty() {
+        reporter.report(Diagnostic::UnusedItemQualifiers(qualifiers, span));
     }
 }
 
