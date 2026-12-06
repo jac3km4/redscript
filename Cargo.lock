@@ -937,7 +937,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-cli"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "anyhow",
  "argh",
@@ -957,7 +957,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-code-edit"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "anyhow",
  "insta",
@@ -966,7 +966,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-community-ast"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "bitflags",
  "chumsky",
@@ -978,7 +978,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-community-formatter"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "hashbrown 0.17.2",
  "insta",
@@ -989,7 +989,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-community-parser"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "chumsky",
  "insta",
@@ -1000,7 +1000,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-compiler-api"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "bon",
  "insta",
@@ -1015,7 +1015,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-compiler-backend"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "bitfield-struct",
  "bon",
@@ -1034,7 +1034,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-compiler-frontend"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "bitfield-struct",
  "bon",
@@ -1057,7 +1057,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-decompiler"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "hashbrown 0.17.2",
  "insta",
@@ -1073,7 +1073,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-dotfile"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "anyhow",
  "hashbrown 0.17.2",
@@ -1084,7 +1084,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-io"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "argh",
  "bitfield-struct",
@@ -1098,7 +1098,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-redmod-adapter"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "hashbrown 0.17.2",
  "indexmap",
@@ -1116,14 +1116,14 @@ dependencies = [
 
 [[package]]
 name = "redscript-redmod-ast"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "redscript-community-ast",
 ]
 
 [[package]]
 name = "redscript-redmod-formatter"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "insta",
  "redscript-community-ast",
@@ -1133,7 +1133,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-redmod-parser"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "chumsky",
  "insta",
@@ -1145,7 +1145,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-redmod-transpiler"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "byte",
  "hashbrown 0.17.2",
@@ -1163,7 +1163,7 @@ dependencies = [
 
 [[package]]
 name = "redscript-test-support"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "byte",
  "redscript-io",
@@ -1258,7 +1258,7 @@ dependencies = [
 
 [[package]]
 name = "scc"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "anyhow",
  "bindgen",
@@ -1269,7 +1269,7 @@ dependencies = [
 
 [[package]]
 name = "scc-core"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "anyhow",
  "file-id",
@@ -1288,7 +1288,7 @@ dependencies = [
 
 [[package]]
 name = "scc-lib"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "anyhow",
  "mimalloc",
