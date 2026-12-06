@@ -48,14 +48,22 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                 intrinsic = Some(i);
             }
             Some(ann @ FunctionAnnotation::Replace(class)) => {
-                replaced = Some(self.resolve_existing_annotated_method(
+                let target = self.resolve_existing_annotated_method(
                     function.name,
                     *class,
                     &meta.qualifiers,
                     &func_t,
                     ann,
                     types,
-                )?);
+                )?;
+                if self.symbols[target].flags().is_native() {
+                    self.reporter.report(Diagnostic::NativeMethodAnnotation(
+                        FunctionAnnotation::Replace(*class),
+                        class.1,
+                    ));
+                    return None;
+                }
+                replaced = Some(target);
             }
             &Some(FunctionAnnotation::Add((cls_name, cls_span))) => {
                 let cls_id = self.resolve_annotated_type(cls_name, types, cls_span)?;
@@ -134,14 +142,22 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                 return Some(FuncItemKind::AddMethod(item));
             }
             Some(ann @ FunctionAnnotation::Wrap(class)) => {
-                wrapped = Some(self.resolve_existing_annotated_method(
+                let target = self.resolve_existing_annotated_method(
                     function.name,
                     *class,
                     &meta.qualifiers,
                     &func_t,
                     ann,
                     types,
-                )?);
+                )?;
+                if self.symbols[target].flags().is_native() {
+                    self.reporter.report(Diagnostic::NativeMethodAnnotation(
+                        FunctionAnnotation::Wrap(*class),
+                        class.1,
+                    ));
+                    return None;
+                }
+                wrapped = Some(target);
             }
             _ => {}
         }

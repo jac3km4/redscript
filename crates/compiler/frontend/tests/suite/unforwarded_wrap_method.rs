@@ -24,7 +24,7 @@ fn run(source: &str) -> Vec<(String, String)> {
     methods.add(
         "HelloWorld",
         Method::new(
-            MethodFlags::default().with_is_native(true),
+            MethodFlags::default(),
             FunctionType::new([], [], Type::nullary(predef::VOID)),
             None,
             [],

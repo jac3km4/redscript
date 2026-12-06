@@ -1,0 +1,16 @@
+---
+source: crates/compiler/frontend/tests/annotation_errors.rs
+expression: "DisplayDiagnostics(reporter.into_reported(), &sources)"
+input_file: crates/compiler/frontend/tests/data/annotations/native-method.reds
+---
+error[NATIVE_METHOD_ANN]: `@wrapMethod(NativeTarget)` cannot target a native method
+ --> tests/data/annotations/native-method.reds:1:13
+  |
+1 | @wrapMethod(NativeTarget)
+  |             ^^^^^^^^^^^^
+
+error[NATIVE_METHOD_ANN]: `@replaceMethod(NativeTarget)` cannot target a native method
+ --> tests/data/annotations/native-method.reds:4:16
+  |
+4 | @replaceMethod(NativeTarget)
+  |                ^^^^^^^^^^^^

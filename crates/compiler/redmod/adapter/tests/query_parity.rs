@@ -52,7 +52,7 @@ fn native_bundle() -> ScriptBundle<'static> {
                 Function::new(
                     name,
                     Visibility::Public,
-                    FunctionFlags::default().with_is_native(true),
+                    FunctionFlags::default(),
                 )
                 .with_class(Some(parent))
                 .with_return_type(Some(return_type)),

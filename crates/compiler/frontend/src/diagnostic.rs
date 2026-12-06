@@ -57,6 +57,8 @@ pub enum Diagnostic<'ctx> {
     InvalidAnnotationType(&'ctx str, Span),
     #[error("could not find a method with a matching signature for the `{0}` annotation")]
     AnnotatedMethodNotFound(FunctionAnnotation<'ctx>, Span),
+    #[error("`{0}` cannot target a native method")]
+    NativeMethodAnnotation(FunctionAnnotation<'ctx>, Span),
     #[error("the annotations on this function are incompatible with each other")]
     IncompatibleAnnotations(Span),
     #[error("this class is missing required method implementations:\n{}", sep_by(&*.0, "\n"))]
@@ -248,6 +250,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::NameRedefinition(_, span)
             | Self::InvalidAnnotationType(_, span)
             | Self::AnnotatedMethodNotFound(_, span)
+            | Self::NativeMethodAnnotation(_, span)
             | Self::IncompatibleAnnotations(span)
             | Self::MissingMethodImpls(_, span)
             | Self::DuplicateMethod(_, span, _)
@@ -321,6 +324,7 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::IncompatibleAnnotations(_)
             | Self::UserSymbolAnnotation(_)
             | Self::GenericMethodAnnotation(_) => "INVALID_ANN_USE",
+            Self::NativeMethodAnnotation(_, _) => "NATIVE_METHOD_ANN",
             Self::ImportNotFound(_, _) => "UNRESOLVED_IMPORT",
             Self::ImportIsPrivate(_, _) => "PRIVATE_IMPORT",
             Self::NameRedefinition(..) => "SYM_REDEFINITION",

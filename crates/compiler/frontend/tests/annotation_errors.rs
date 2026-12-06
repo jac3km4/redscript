@@ -49,6 +49,10 @@ fn annotations() {
                     ("INVALID_ANN_USE", DiagnosticLevel::Error, "Existing"),
                     ("INVALID_ANN_USE", DiagnosticLevel::Error, "Existing"),
                 ],
+                "native-method.reds" => &[
+                    ("NATIVE_METHOD_ANN", DiagnosticLevel::Error, "NativeTarget"),
+                    ("NATIVE_METHOD_ANN", DiagnosticLevel::Error, "NativeTarget"),
+                ],
                 "nonconflicting-replacements.reds" => &[],
                 "valid-addition.reds" => {
                     let aggregate = symbols[interner.intern("NativeTarget")]
@@ -91,15 +95,15 @@ fn replacement_chain_reports_the_immediately_previous_replacement() {
     sources.push_back(
         "z-first.reds",
         "@replaceMethod(NativeTarget)
-func Value() -> Int32 { return 1; }",
+func Scripted() -> Int32 { return 1; }",
     );
     let last_file = sources.push_back(
         "a-later.reds",
         "@replaceMethod(NativeTarget)
-func Value() -> Int32 { return 2; }
+func Scripted() -> Int32 { return 2; }
 
 @replaceMethod(NativeTarget)
-func Value() -> Int32 { return 3; }",
+func Scripted() -> Int32 { return 3; }",
     );
     sources.populate_boot_lib();
     let interner = TypeInterner::default();
@@ -241,6 +245,27 @@ fn annotation_symbols(interner: &TypeInterner) -> Symbols<'_> {
                     None,
                 ),
             );
+            // Non-native methods are valid wrap/replace targets.
+            for params in [
+                vec![],
+                vec![Param::new(
+                    "value",
+                    ParamFlags::new(),
+                    Type::nullary(predef::INT32),
+                    None,
+                )],
+            ] {
+                aggregate.methods_mut().add(
+                    "Scripted",
+                    Method::new(
+                        MethodFlags::new(),
+                        FunctionType::new([], params, Type::nullary(predef::INT32)),
+                        None,
+                        [],
+                        None,
+                    ),
+                );
+            }
         }
         symbols.add_type(
             interner.intern(name),
