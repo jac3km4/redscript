@@ -93,23 +93,17 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
 
         let (func_t, type_scope) = self.create_function_env(&function, types);
 
-        // Replacements and wrappers reuse the target method's flags, so their
-        // own item qualifiers have no effect. `cb` stays accepted: it is needed
-        // by the legacy `Void`-to-`Bool` callback lookup fallback and by
-        // REDmod `event` declarations.
-        if matches!(
+        // `@addMethod` consumes the visibility when it builds the added method,
+        // and patches are checked against their resolved target.
+        let visibility_consumed = matches!(
             &annotation,
-            Some(FunctionAnnotation::Replace(_) | FunctionAnnotation::Wrap(_))
-        ) {
-            let mut qs = meta.qualifiers;
-            qs.take_flag(ast::ItemQualifiers::CALLBACK);
-            reject_unused_qualifiers(qs, name_span, self.reporter);
-            reject_unused_visibility(meta.visibility, name_span, self.reporter);
-        } else if !matches!(&annotation, Some(FunctionAnnotation::Add(_)))
-            && matches!(meta.visibility, Some(ast::Visibility::Protected))
-        {
-            // `@addMethod` consumes the visibility when it builds the added
-            // method, so only plain free functions reach this branch.
+            Some(
+                FunctionAnnotation::Add(_)
+                    | FunctionAnnotation::Replace(_)
+                    | FunctionAnnotation::Wrap(_)
+            )
+        );
+        if !visibility_consumed && matches!(meta.visibility, Some(ast::Visibility::Protected)) {
             self.reporter.report(Diagnostic::UnusedVisibility(
                 Visibility::Protected,
                 name_span,
@@ -151,6 +145,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     self.reporter
                         .report(Diagnostic::IgnoredPatchModifiers(name_span));
                 }
+                self.check_patch_declaration(meta.qualifiers, meta.visibility, target, name_span);
                 replaced = Some(target);
             }
             &Some(FunctionAnnotation::Add((cls_name, cls_span))) => {
@@ -249,6 +244,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     self.reporter
                         .report(Diagnostic::IgnoredPatchModifiers(name_span));
                 }
+                self.check_patch_declaration(meta.qualifiers, meta.visibility, target, name_span);
                 wrapped = Some(target);
             }
             _ => {}
@@ -679,6 +675,43 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                 && entry.func().type_().return_type() == func_type.return_type()
         })?;
         Some((MethodId::new(id, *entry.key()), *entry.func()))
+    }
+
+    /// Reports qualifiers and visibility on a patch declaration that the target
+    /// method does not already provide.
+    ///
+    /// Replacements and wrappers reuse the target method's flags, so a modifier
+    /// the target has is honoured, while any other one is ignored. `cb` stays
+    /// accepted: it is needed by the legacy `Void`-to-`Bool` callback lookup
+    /// fallback and by REDmod `event` declarations.
+    fn check_patch_declaration(
+        &mut self,
+        qualifiers: ast::ItemQualifiers,
+        visibility: Option<ast::Visibility>,
+        target: MethodId<'ctx>,
+        span: Span,
+    ) {
+        let target_flags = self.symbols[target].flags();
+        let mut qs = qualifiers;
+        qs.take_flag(ast::ItemQualifiers::CALLBACK);
+        if target_flags.is_static() {
+            qs.take_flag(ast::ItemQualifiers::STATIC);
+        }
+        if target_flags.is_const() {
+            qs.take_flag(ast::ItemQualifiers::CONST);
+        }
+        if target_flags.is_final() {
+            qs.take_flag(ast::ItemQualifiers::FINAL);
+        }
+        reject_unused_qualifiers(qs, span, self.reporter);
+        if let Some(visibility) = visibility
+            && convert_visibility(visibility) != target_flags.visibility()
+        {
+            self.reporter.report(Diagnostic::UnusedVisibility(
+                convert_visibility(visibility),
+                span,
+            ));
+        }
     }
 }
 

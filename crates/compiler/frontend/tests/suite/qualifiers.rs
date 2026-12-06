@@ -1,6 +1,7 @@
 use redscript_community_ast::{ItemQualifiers, SourceMap};
 use redscript_compiler_frontend::{
-    Diagnostic, DiagnosticReporter, Symbols, TypeInterner, infer_from_sources,
+    Aggregate, Diagnostic, DiagnosticReporter, FunctionType, Method, MethodFlags, Symbols, Type,
+    TypeDef, TypeInterner, TypeSchema, Visibility, infer_from_sources, predef,
 };
 
 #[test]
@@ -67,6 +68,37 @@ fn run_diagnostics(source: &str) -> Vec<(String, String)> {
         &mut reporter,
         &interner,
     );
+    reporter
+        .into_reported()
+        .into_iter()
+        .map(|diagnostic| (diagnostic.code().to_owned(), diagnostic.to_string()))
+        .collect()
+}
+
+/// Runs diagnostics against a scripted `Owner.Value` method carrying `target`,
+/// so patch declarations resolve to a real target instead of an unknown class.
+fn run_patch_diagnostics(source: &str, target: MethodFlags) -> Vec<(String, String)> {
+    let sources = SourceMap::new();
+    sources.push_back("invalid.reds", source);
+    let interner = TypeInterner::default();
+    let mut symbols = Symbols::with_default_types();
+    let mut aggregate = Aggregate::default();
+    aggregate.methods_mut().add(
+        "Value",
+        Method::new(
+            target,
+            FunctionType::new([], [], Type::nullary(predef::VOID)),
+            None,
+            [],
+            None,
+        ),
+    );
+    symbols.add_type(
+        interner.intern("Owner"),
+        TypeDef::new([], TypeSchema::Aggregate(aggregate.into()), []),
+    );
+    let mut reporter = DiagnosticReporter::default();
+    infer_from_sources(&sources, symbols, &mut reporter, &interner);
     reporter
         .into_reported()
         .into_iter()
@@ -189,19 +221,87 @@ fn duplicate_consumed_annotations_are_reported() {
 
 #[test]
 fn patch_methods_report_unused_item_qualifiers() {
-    for (source, keyword) in [
-        ("@replaceMethod(Unknown) static func Value() {}", "`static`"),
-        ("@wrapMethod(Unknown) final func Value() {}", "`final`"),
+    for (source, target, keyword) in [
         (
-            "@replaceMethod(Unknown) editable func Value() {}",
-            "`editable`",
+            "@replaceMethod(Owner) static func Value() {}",
+            MethodFlags::new(),
+            Some("`static`"),
+        ),
+        (
+            "@wrapMethod(Owner) final func Value() {}",
+            MethodFlags::new(),
+            Some("`final`"),
+        ),
+        (
+            "@replaceMethod(Owner) editable func Value() {}",
+            MethodFlags::new(),
+            Some("`editable`"),
+        ),
+        (
+            "@replaceMethod(Owner) static func Value() {}",
+            MethodFlags::new().with_is_static(true),
+            None,
+        ),
+        (
+            "@wrapMethod(Owner) final func Value() {}",
+            MethodFlags::new().with_is_final(true),
+            None,
+        ),
+        (
+            "@replaceMethod(Owner) const func Value() {}",
+            MethodFlags::new().with_is_const(true),
+            None,
         ),
     ] {
-        let diagnostics = run_diagnostics(source);
-        assert!(
-            diagnostics.iter().any(|(code, message)| {
-                code == "UNUSED_ITEM_QUALIFIERS" && message.contains(keyword)
-            }),
+        let diagnostics = run_patch_diagnostics(source, target);
+        match keyword {
+            Some(keyword) => assert!(
+                diagnostics
+                    .iter()
+                    .any(|(code, message)| code == "UNUSED_ITEM_QUALIFIERS"
+                        && message.contains(keyword)),
+                "{source}: {diagnostics:?}"
+            ),
+            None => assert!(
+                !diagnostics
+                    .iter()
+                    .any(|(code, _)| code == "UNUSED_ITEM_QUALIFIERS"),
+                "{source}: {diagnostics:?}"
+            ),
+        }
+    }
+}
+
+#[test]
+fn patch_visibility_is_checked_against_the_target() {
+    for (source, target, unused) in [
+        (
+            "@replaceMethod(Owner) public func Value() {}",
+            MethodFlags::new().with_visibility(Visibility::Public),
+            false,
+        ),
+        (
+            "@wrapMethod(Owner) private func Value() {}",
+            MethodFlags::new().with_visibility(Visibility::Private),
+            false,
+        ),
+        (
+            "@replaceMethod(Owner) public func Value() {}",
+            MethodFlags::new().with_visibility(Visibility::Private),
+            true,
+        ),
+        (
+            "@wrapMethod(Owner) protected func Value() {}",
+            MethodFlags::new().with_visibility(Visibility::Public),
+            true,
+        ),
+    ] {
+        let diagnostics = run_patch_diagnostics(source, target);
+        assert_eq!(
+            diagnostics
+                .iter()
+                .any(|(code, _)| code == "UNUSED_VISIBILITY"),
+            unused,
             "{source}: {diagnostics:?}"
         );
     }
@@ -269,8 +369,6 @@ fn visibility_is_reported_when_it_has_no_effect() {
         "protected struct Invalid {}",
         "protected enum Invalid { A = 0 }",
         "protected func Invalid() {}",
-        "@replaceMethod(Unknown) public func Value() {}",
-        "@wrapMethod(Unknown) private func Value() {}",
         "public default value = 1;",
         "class Owner { public default value = 1; let value: Int32; }",
     ] {
