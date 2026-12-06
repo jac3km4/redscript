@@ -384,7 +384,12 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     self.module_map.visit_import(
                         &entry.import,
                         |name, typ| type_scope.add(name, TypeRef::Id(typ)),
-                        |name, func| func_scope.top_mut().entry(name).or_default().push(func),
+                        |name, func| {
+                            let entries = func_scope.top_mut().entry(name).or_default();
+                            if !entries.contains(&func) {
+                                entries.push(func);
+                            }
+                        },
                         |error| {
                             let error = match error {
                                 ImportError::NotFound(name) => {
