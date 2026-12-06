@@ -15,6 +15,7 @@ use redscript_io::{
     CNameIndex, ClassIndex as PoolClassIndex, EnumIndex as PoolEnumIndex, Function as PoolFunction,
     FunctionIndex as PoolFunctionIndex, IndexedDefinition, Parameter as PoolParameter,
     ScriptBundle, Type as PoolType, TypeIndex as PoolTypeIndex, TypeKind as PoolTypeKind,
+    Visibility as PoolVisibility,
 };
 use thiserror::Error;
 
@@ -182,6 +183,7 @@ impl<'ctx> CompilationInputs<'ctx> {
                                 method.body().is_empty() && !method.flags().is_native(),
                             )
                             .with_visibility(Visibility::Public);
+                        let authored_visibility = Some(convert_visibility(method.visibility()));
                         let func_t = load_function_type(method, bundle, interner, type_flags)?;
                         let base = virtuals.get(&method.name()).copied();
 
@@ -198,11 +200,13 @@ impl<'ctx> CompilationInputs<'ctx> {
                                 let flags =
                                     flags.with_is_static(false).with_is_static_forwarder(true);
                                 let method = Method::new(flags, func_t, base, [], None)
+                                    .with_authored_visibility(authored_visibility)
                                     .with_forwarded_static_method(MethodId::new(cls_id, idx));
                                 script_ref_receiver_methods.push((name, method));
                             }
 
                             Method::new(flags, func_t, base, [], None)
+                                .with_authored_visibility(authored_visibility)
                         });
                         mappings.methods.insert(idx, method_idx);
 
@@ -560,6 +564,14 @@ fn assert_borrowed<'a>(cow: &Cow<'a, str>) -> &'a str {
 
 fn demangled_name(name: &str) -> &str {
     name.split_once(';').map_or(name, |(name, _)| name)
+}
+
+fn convert_visibility(visibility: PoolVisibility) -> Visibility {
+    match visibility {
+        PoolVisibility::Public => Visibility::Public,
+        PoolVisibility::Protected => Visibility::Protected,
+        PoolVisibility::Private => Visibility::Private,
+    }
 }
 
 struct LoadedType<T> {

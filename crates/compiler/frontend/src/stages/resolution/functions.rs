@@ -742,8 +742,11 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             qs.take_flag(ast::ItemQualifiers::FINAL);
         }
         reject_unused_qualifiers(qs, span, self.reporter);
+        let target_visibility = self.symbols[target]
+            .authored_visibility()
+            .unwrap_or(target_flags.visibility());
         if let Some(visibility) = visibility
-            && convert_visibility(visibility) != target_flags.visibility()
+            && convert_visibility(visibility) != target_visibility
         {
             self.reporter.report(Diagnostic::UnusedVisibility(
                 convert_visibility(visibility),

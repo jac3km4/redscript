@@ -2,7 +2,7 @@ use std::fmt;
 
 use redscript_community_ast::{FunctionProperties, Span};
 
-use super::{FreeFunctionFlags, MethodFlags, MethodId, ParamFlags};
+use super::{FreeFunctionFlags, MethodFlags, MethodId, ParamFlags, Visibility};
 use crate::types::{Type, TypeParamVar};
 use crate::{Shared, ir, predef};
 
@@ -241,6 +241,10 @@ pub struct Method<'ctx> {
     overridden: Option<MethodId<'ctx>>,
     doc: Box<[&'ctx str]>,
     span: Option<Span>,
+    /// Visibility recorded by the author of a loaded bundle. Bundle loading
+    /// normalizes flags to public for access compatibility, so patch diagnostics
+    /// compare against this value when it is available.
+    authored_visibility: Option<Visibility>,
     forwarded_static_method: Option<MethodId<'ctx>>,
 }
 
@@ -258,12 +262,18 @@ impl<'ctx> Method<'ctx> {
             overridden,
             doc: doc.into(),
             span,
+            authored_visibility: None,
             forwarded_static_method: None,
         }
     }
 
     pub fn with_forwarded_static_method(mut self, method: MethodId<'ctx>) -> Self {
         self.forwarded_static_method = Some(method);
+        self
+    }
+
+    pub fn with_authored_visibility(mut self, visibility: Option<Visibility>) -> Self {
+        self.authored_visibility = visibility;
         self
     }
 
@@ -299,6 +309,13 @@ impl<'ctx> Method<'ctx> {
     #[inline]
     pub fn span(&self) -> Option<Span> {
         self.span
+    }
+
+    /// The visibility recorded by the author of a loaded bundle, if this method
+    /// came from one.
+    #[inline]
+    pub fn authored_visibility(&self) -> Option<Visibility> {
+        self.authored_visibility
     }
 
     pub fn is_user_defined(&self) -> bool {

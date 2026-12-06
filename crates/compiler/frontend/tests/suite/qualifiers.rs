@@ -78,6 +78,16 @@ fn run_diagnostics(source: &str) -> Vec<(String, String)> {
 /// Runs diagnostics against a scripted `Owner.Value` method carrying `target`,
 /// so patch declarations resolve to a real target instead of an unknown class.
 fn run_patch_diagnostics(source: &str, target: MethodFlags) -> Vec<(String, String)> {
+    run_patch_diagnostics_with_authored(source, target, None)
+}
+
+/// Variant of [`run_patch_diagnostics`] that models a bundle-loaded target with
+/// an authored visibility distinct from the normalized one.
+fn run_patch_diagnostics_with_authored(
+    source: &str,
+    target: MethodFlags,
+    authored_visibility: Option<Visibility>,
+) -> Vec<(String, String)> {
     let sources = SourceMap::new();
     sources.push_back("invalid.reds", source);
     let interner = TypeInterner::default();
@@ -91,7 +101,8 @@ fn run_patch_diagnostics(source: &str, target: MethodFlags) -> Vec<(String, Stri
             None,
             [],
             None,
-        ),
+        )
+        .with_authored_visibility(authored_visibility),
     );
     symbols.add_type(
         interner.intern("Owner"),
@@ -297,6 +308,45 @@ fn patch_visibility_is_checked_against_the_target() {
         ),
     ] {
         let diagnostics = run_patch_diagnostics(source, target);
+        assert_eq!(
+            diagnostics
+                .iter()
+                .any(|(code, _)| code == "UNUSED_VISIBILITY"),
+            unused,
+            "{source}: {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
+fn patch_visibility_uses_bundle_authored_visibility() {
+    for (source, authored, unused) in [
+        (
+            "@replaceMethod(Owner) protected func Value() {}",
+            Visibility::Protected,
+            false,
+        ),
+        (
+            "@wrapMethod(Owner) private func Value() {}",
+            Visibility::Private,
+            false,
+        ),
+        (
+            "@replaceMethod(Owner) protected func Value() {}",
+            Visibility::Private,
+            true,
+        ),
+        (
+            "@wrapMethod(Owner) private func Value() {}",
+            Visibility::Protected,
+            true,
+        ),
+    ] {
+        let diagnostics = run_patch_diagnostics_with_authored(
+            source,
+            MethodFlags::new().with_visibility(Visibility::Public),
+            Some(authored),
+        );
         assert_eq!(
             diagnostics
                 .iter()
