@@ -439,3 +439,66 @@ fn inherited_generic_parameter_uses_receiver_substitution_for_applicability() {
         );
     }
 }
+
+#[test]
+fn strong_parameter_dominates_weak_parameter_for_a_strong_argument() {
+    analyze(
+        "class Base {
+           public static func Pick(value: Base) -> Int32 = 1;
+           public static func Pick(value: wref<Base>) -> Int32 = 2;
+         }
+         class Child extends Base {}
+         func Run(value: Child) -> Int32 { return Child.Pick(value); }",
+        |codes, targets| {
+            assert_eq!(codes, ["CALLING_BASE_STATIC_METHOD"], "{codes:?}");
+            assert_eq!(targets, ["static Base(Base)"], "{targets:?}");
+        },
+    );
+}
+
+#[test]
+fn weak_parameter_stays_ambiguous_for_a_weak_argument() {
+    analyze(
+        "class Base {
+           public static func Pick(value: Base) -> Int32 = 1;
+           public static func Pick(value: wref<Base>) -> Int32 = 2;
+         }
+         class Child extends Base {}
+         func Run(value: wref<Child>) -> Int32 { return Child.Pick(value); }",
+        |codes, _| {
+            assert_eq!(codes, ["MULTIPLE_MATCHING_OVERLOADS"], "{codes:?}");
+        },
+    );
+}
+
+#[test]
+fn strong_parameter_dominates_for_an_explicit_ref_argument() {
+    analyze(
+        "class Base {
+           public static func Pick(value: Base) -> Int32 = 1;
+           public static func Pick(value: wref<Base>) -> Int32 = 2;
+         }
+         class Child extends Base {}
+         func Run(value: ref<Child>) -> Int32 { return Child.Pick(value); }",
+        |codes, targets| {
+            assert_eq!(codes, ["CALLING_BASE_STATIC_METHOD"], "{codes:?}");
+            assert_eq!(targets, ["static Base(Base)"], "{targets:?}");
+        },
+    );
+}
+
+#[test]
+fn strong_parameter_dominates_for_an_inferred_strong_local() {
+    analyze(
+        "class Base {
+           public static func Pick(value: Base) -> Int32 = 1;
+           public static func Pick(value: wref<Base>) -> Int32 = 2;
+         }
+         class Child extends Base {}
+         func Run() -> Int32 { let value = new Child(); return Child.Pick(value); }",
+        |codes, targets| {
+            assert_eq!(codes, ["CALLING_BASE_STATIC_METHOD"], "{codes:?}");
+            assert_eq!(targets, ["static Base(Base)"], "{targets:?}");
+        },
+    );
+}

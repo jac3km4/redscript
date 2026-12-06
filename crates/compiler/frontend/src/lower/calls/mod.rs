@@ -995,7 +995,7 @@ fn reference_signature_dominates<'ctx>(
             continue;
         }
         // Omitted and null arguments supply no evidence for a narrower target.
-        // Out, weak/script-ref, generic and conversion preferences need their own
+        // Out, script-ref, generic and conversion preferences need their own
         // official dispatch probes; do not derive them from covariance alone.
         if left.flags().is_out()
             || args
@@ -1014,11 +1014,27 @@ fn reference_signature_dominates<'ctx>(
         {
             return false;
         }
-        let (left, right) = match (left.type_().strip_ref(), right.type_().strip_ref()) {
-            (Some((RefType::Strong, left)), Some((RefType::Strong, right))) => (left, right),
-            (None, None) => (left.type_(), right.type_()),
-            _ => return false,
-        };
+        // A weak parameter may only lose to a strong one when the argument is a
+        // strong handle, so the caller never has to weaken its expression.
+        let arg_is_strong = arg_types
+            .get(index)
+            .is_some_and(|typ| matches!(typ.ref_type(symbols), None | Some(RefType::Strong)));
+        let (left, right, reference_strict) =
+            match (left.type_().strip_ref(), right.type_().strip_ref()) {
+                (Some((RefType::Strong, left)), Some((RefType::Strong, right))) => {
+                    (left, right, false)
+                }
+                (None, None) => (left.type_(), right.type_(), false),
+                (Some((RefType::Strong, left)), Some((RefType::Weak, right)))
+                    if arg_is_strong =>
+                {
+                    (left, right, true)
+                }
+                (None, Some((RefType::Weak, right))) if arg_is_strong => {
+                    (left.type_(), right, true)
+                }
+                _ => return false,
+            };
         let (crate::types::Type::Data(left), crate::types::Type::Data(right)) = (left, right)
         else {
             return false;
@@ -1035,7 +1051,7 @@ fn reference_signature_dominates<'ctx>(
         {
             return false;
         }
-        strict |= left.id() != right.id();
+        strict |= reference_strict || left.id() != right.id();
     }
     strict
 }
