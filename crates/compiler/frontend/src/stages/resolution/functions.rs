@@ -42,7 +42,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         let is_intrinsic = matches!(annotation, Some(FunctionAnnotation::Intrinsic(_)));
         let mut accept_static_arrays = false;
         let mut accept_static_arrays_span = None;
-        let mut profile_seen = false;
+        function.properties.profile = annotations.extract_profile(self.reporter);
         for (ann, ann_span) in annotations.into_vec() {
             match ann.name {
                 annotation::ACCEPT_STATIC_ARRAYS => {
@@ -63,25 +63,6 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     } else {
                         accept_static_arrays = true;
                         accept_static_arrays_span = Some(ann_span);
-                    }
-                }
-                annotation::PROFILE => {
-                    let [(ast::Expr::Constant(ast::Constant::String(label)), _)] = &ann.args[..]
-                    else {
-                        self.reporter.report(Diagnostic::InvalidAnnotationUsage(
-                            AnnotationUsage::Profile,
-                            ann_span,
-                        ));
-                        continue;
-                    };
-                    if profile_seen {
-                        self.reporter.report(Diagnostic::DuplicateAnnotation(
-                            annotation::PROFILE,
-                            ann_span,
-                        ));
-                    } else {
-                        function.properties.profile = Some(label.clone());
-                        profile_seen = true;
                     }
                 }
                 _ => unreachable!(),
@@ -376,70 +357,36 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             },
             self.reporter,
         );
-        let field_annotations = annotations.into_vec();
+        let (properties, hint) = annotations.extract_field_metadata(self.reporter);
 
-        let mut add_fields = Vec::new();
-        let mut properties = Vec::new();
-        let mut hint = None;
+        let mut add_field = None;
         let mut saw_add_field = false;
-        for (ann, ann_span) in field_annotations {
-            match (ann.name, &ann.args[..]) {
-                (annotation::ADD_FIELD, [(ast::Expr::Ident(type_name), type_span)]) => {
-                    if saw_add_field {
-                        self.reporter.report(Diagnostic::DuplicateAnnotation(
-                            annotation::ADD_FIELD,
-                            ann_span,
-                        ));
-                    } else {
-                        saw_add_field = true;
-                        add_fields.push((*type_name, *type_span, ann_span));
-                    }
+        for (ann, ann_span) in annotations.into_vec() {
+            // Only `@addField` is left after `extract_field_metadata`.
+            if ann.name != annotation::ADD_FIELD {
+                unreachable!();
+            }
+            if mem::replace(&mut saw_add_field, true) {
+                self.reporter.report(Diagnostic::DuplicateAnnotation(
+                    annotation::ADD_FIELD,
+                    ann_span,
+                ));
+                continue;
+            }
+            match &ann.args[..] {
+                [(ast::Expr::Ident(type_name), type_span)] => {
+                    add_field = Some((*type_name, *type_span));
                 }
-                (
-                    annotation::RUNTIME_PROPERTY,
-                    [
-                        (ast::Expr::Constant(ast::Constant::String(key)), _),
-                        (ast::Expr::Constant(ast::Constant::String(value)), _),
-                    ],
-                ) => properties.push((key.clone(), value.clone())),
-                (annotation::HINT, [(ast::Expr::Constant(ast::Constant::String(value)), _)]) => {
-                    if hint.replace(value.clone()).is_some() {
-                        self.reporter
-                            .report(Diagnostic::DuplicateAnnotation(annotation::HINT, ann_span));
-                    }
-                }
-                (annotation::ADD_FIELD, _) => {
-                    if saw_add_field {
-                        self.reporter.report(Diagnostic::DuplicateAnnotation(
-                            annotation::ADD_FIELD,
-                            ann_span,
-                        ));
-                    } else {
-                        saw_add_field = true;
-                        self.reporter.report(Diagnostic::InvalidAnnotationUsage(
-                            AnnotationUsage::AddField,
-                            ann_span,
-                        ));
-                    }
-                }
-                (annotation::RUNTIME_PROPERTY, _) => {
+                _ => {
                     self.reporter.report(Diagnostic::InvalidAnnotationUsage(
-                        AnnotationUsage::RuntimeProperty,
+                        AnnotationUsage::AddField,
                         ann_span,
                     ));
                 }
-                (annotation::HINT, _) => {
-                    self.reporter.report(Diagnostic::InvalidAnnotationUsage(
-                        AnnotationUsage::Hint,
-                        ann_span,
-                    ));
-                }
-                _ => unreachable!(),
             }
         }
 
-        let Some(&(type_name, type_span, _)) = add_fields.first() else {
-            reject_unused_qualifiers(meta.qualifiers, name_span, self.reporter);
+        let Some((type_name, type_span)) = add_field else {
             // A rejected `@addField` already explains why the field is invalid;
             // adding the module-scope advice would be misleading and fatal.
             if !saw_add_field {
@@ -451,11 +398,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
             return None;
         };
 
-        let Some((parent_t, agg)) = self.resolve_annotated_aggregate(type_name, types, type_span)
-        else {
-            reject_unused_qualifiers(meta.qualifiers, name_span, self.reporter);
-            return None;
-        };
+        let (parent_t, agg) = self.resolve_annotated_aggregate(type_name, types, type_span)?;
         let flags = agg.flags();
 
         if agg.is_user_defined() {
@@ -472,13 +415,11 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         }
 
         let (typ, span) = field.typ.as_ref();
-        let Some(typ) = self
+        // Qualifiers are only classified once the type resolves, so a failed
+        // resolution must not report them as unused.
+        let typ = self
             .reporter
-            .unwrap_err(types.resolve(typ, &self.symbols, *span))
-        else {
-            reject_unused_qualifiers(meta.qualifiers, name_span, self.reporter);
-            return None;
-        };
+            .unwrap_err(types.resolve(typ, &self.symbols, *span))?;
         let visibility = meta
             .visibility
             .map_or(Visibility::Private, convert_visibility);

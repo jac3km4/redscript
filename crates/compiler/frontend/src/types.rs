@@ -258,7 +258,7 @@ impl<'ctx, T: Clone> TypeApp<'ctx, T> {
 }
 
 /// Type arguments that can expose a reified static-array length for display.
-pub trait TypeArgDisplay: fmt::Display {
+pub(crate) trait TypeArgDisplay: fmt::Display {
     fn static_array_len(&self) -> Option<u32>;
 }
 
@@ -276,8 +276,11 @@ impl TypeArgDisplay for MonoType<'_> {
     }
 }
 
-impl<'ctx, T: fmt::Display + TypeArgDisplay> TypeApp<'ctx, T> {
-    pub(super) fn display(&self, compact: bool) -> impl fmt::Display + use<'_, 'ctx, T> {
+impl<'ctx, T: fmt::Display> TypeApp<'ctx, T> {
+    pub(super) fn display(&self, compact: bool) -> impl fmt::Display + use<'_, 'ctx, T>
+    where
+        T: TypeArgDisplay,
+    {
         let sep = if compact { "," } else { ", " };
         DisplayFn::new(move |f: &mut fmt::Formatter<'_>| {
             if self.id == predef::STATIC_ARRAY

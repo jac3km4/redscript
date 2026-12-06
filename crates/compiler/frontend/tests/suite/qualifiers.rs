@@ -770,3 +770,59 @@ fn abstract_struct_default_values_are_allowed() {
     );
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
+
+#[test]
+fn failed_resolution_does_not_report_qualifiers_as_unused() {
+    // Qualifiers are classified only after the declaration resolves, so a type
+    // or annotation error must not add a misleading unused-qualifier warning.
+    for source in [
+        "class Owner { editable let value: Missing; }",
+        "@addField(Missing) editable let value: Int32;",
+        "@addField(1) static let value: Int32;",
+        "static @wrapMethod(Missing) func Value() {}",
+        "static @replaceMethod(1) func Value() {}",
+        "static let value: Int32;",
+    ] {
+        let diagnostics = run_diagnostics(source);
+        assert!(
+            !diagnostics
+                .iter()
+                .any(|(code, _)| code == "UNUSED_ITEM_QUALIFIERS"),
+            "{source}: {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
+fn unused_visibility_underlines_the_declaration_name() {
+    for (source, expected) in [
+        ("protected class Value {\n  let field: Int32;\n}", "Value"),
+        ("protected struct Value {\n  let field: Int32;\n}", "Value"),
+        ("protected enum Value {\n  A = 0,\n}", "Value"),
+    ] {
+        let sources = SourceMap::new();
+        let file = sources.push_back("invalid.reds", source);
+        let interner = TypeInterner::default();
+        let mut reporter = DiagnosticReporter::default();
+        infer_from_sources(
+            &sources,
+            Symbols::with_default_types(),
+            &mut reporter,
+            &interner,
+        );
+        let span = reporter
+            .reported()
+            .iter()
+            .find_map(|diagnostic| match diagnostic {
+                Diagnostic::UnusedVisibility(_, span) => Some(*span),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{source}: {:?}", reporter.reported()));
+        assert_eq!(span.file, file, "{source}");
+        assert_eq!(
+            &source[span.start as usize..span.end as usize],
+            expected,
+            "{source}"
+        );
+    }
+}

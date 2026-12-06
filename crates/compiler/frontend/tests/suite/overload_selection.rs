@@ -472,6 +472,26 @@ fn weak_parameter_stays_ambiguous_for_a_weak_argument() {
 }
 
 #[test]
+fn weak_parameter_stays_ambiguous_through_an_inferred_element() {
+    // Element types surface as inference variables, whose evidence lives in the
+    // lower bound; a weak element must still block the strong parameter.
+    analyze(
+        "class Base {
+           public static func Pick(value: Base) -> Int32 = 1;
+           public static func Pick(value: wref<Base>) -> Int32 = 2;
+         }
+         class Child extends Base {}
+         func Run(weakValue: wref<Child>) -> Int32 {
+           let values = [weakValue];
+           return Child.Pick(values[0]);
+         }",
+        |codes, _| {
+            assert_eq!(codes, ["MULTIPLE_MATCHING_OVERLOADS"], "{codes:?}");
+        },
+    );
+}
+
+#[test]
 fn strong_parameter_dominates_for_an_explicit_ref_argument() {
     analyze(
         "class Base {

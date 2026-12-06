@@ -1000,51 +1000,50 @@ fn reference_signature_dominates<'ctx>(
         // Omitted and null arguments supply no evidence for a narrower target.
         // Out, script-ref, generic and conversion preferences need their own
         // official dispatch probes; do not derive them from covariance alone.
-        if left.flags().is_out()
-            || args
-                .get(index)
-                .is_none_or(|arg| matches!(arg, ir::Expr::Nop(_) | ir::Expr::Null { .. }))
-            || arg_types.get(index).is_none_or(|typ| {
-                let typ = match typ {
-                    PolyType::Mono(typ) => typ.clone(),
-                    PolyType::Var(var) => var.lower(),
-                };
+        let arg_lower = args
+            .get(index)
+            .filter(|arg| !matches!(arg, ir::Expr::Nop(_) | ir::Expr::Null { .. }))
+            .and_then(|_| arg_types.get(index))
+            .map(|typ| match typ {
+                PolyType::Mono(typ) => typ.clone(),
+                PolyType::Var(var) => var.lower(),
+            })
+            .filter(|typ| {
                 // Coalescing would select inference bounds, even for Nothing.
                 // Inspect existing evidence without freezing the caller's local.
-                !matches!(typ.into_poly().unwrap_ref_or_self(symbols),
+                matches!(typ.clone().into_poly().unwrap_ref_or_self(symbols),
                     PolyType::Mono(Type::Data(typ)) if typ.args().is_empty())
-            })
-        {
+            });
+        let Some(arg_lower) = arg_lower else {
+            return false;
+        };
+        if left.flags().is_out() {
             return false;
         }
         // A weak parameter may only lose to a strong one when the argument is a
         // strong handle, so the caller never has to weaken its expression.
-        let arg_is_strong = arg_types
-            .get(index)
-            .is_some_and(|typ| matches!(typ.ref_type(symbols), None | Some(RefType::Strong)));
-        let (left, right, reference_strict) =
-            match (left.type_().strip_ref(), right.type_().strip_ref()) {
-                (Some((RefType::Strong, left)), Some((RefType::Strong, right))) => {
-                    (left, right, false)
-                }
-                (None, None) => (left.type_(), right.type_(), false),
+        let arg_is_strong = matches!(arg_lower.ref_type(), None | Some(RefType::Strong));
+        let (left_ref, left) = left
+            .type_()
+            .strip_ref()
+            .map_or((None, left.type_()), |(ref_t, typ)| (Some(ref_t), typ));
+        let (right_ref, right) = right
+            .type_()
+            .strip_ref()
+            .map_or((None, right.type_()), |(ref_t, typ)| (Some(ref_t), typ));
+        let reference_strict = match (left_ref, right_ref) {
+            (Some(RefType::Strong) | None, Some(RefType::Weak)) if arg_is_strong => true,
+            (Some(RefType::Strong) | None, Some(RefType::Strong) | None) => {
                 // An explicit strong reference and a bare class handle are both
-                // strong, so a strong argument may prefer either by covariance.
-                // Equal classes stay ambiguous: only the class relation decides.
-                (Some((RefType::Strong, left)), None) if arg_is_strong => {
-                    (left, right.type_(), false)
+                // strong, so only the class relation decides; equal classes stay
+                // ambiguous. Comparing the two forms needs a strong argument.
+                if !arg_is_strong && left_ref != right_ref {
+                    return false;
                 }
-                (None, Some((RefType::Strong, right))) if arg_is_strong => {
-                    (left.type_(), right, false)
-                }
-                (Some((RefType::Strong, left)), Some((RefType::Weak, right))) if arg_is_strong => {
-                    (left, right, true)
-                }
-                (None, Some((RefType::Weak, right))) if arg_is_strong => {
-                    (left.type_(), right, true)
-                }
-                _ => return false,
-            };
+                false
+            }
+            _ => return false,
+        };
         let (crate::types::Type::Data(left), crate::types::Type::Data(right)) = (left, right)
         else {
             return false;

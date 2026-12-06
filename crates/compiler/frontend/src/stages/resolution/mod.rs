@@ -114,18 +114,20 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     });
                 }
                 ast::Item::Class(_) | ast::Item::Struct(_) => {
-                    if matches!(item_meta.visibility, Some(ast::Visibility::Protected)) {
-                        self.reporter.report(Diagnostic::UnusedVisibility(
-                            Visibility::Protected,
-                            item_span,
-                        ));
-                    }
                     let is_struct = matches!(item, ast::Item::Struct(_));
                     let mut aggregate = match item {
                         ast::Item::Class(aggregate) | ast::Item::Struct(aggregate) => aggregate,
                         _ => unreachable!(),
                     };
                     let (name, name_span) = aggregate.name;
+                    // Visibility is checked on the declaration name, like free
+                    // functions and patches, rather than the whole item body.
+                    if matches!(item_meta.visibility, Some(ast::Visibility::Protected)) {
+                        self.reporter.report(Diagnostic::UnusedVisibility(
+                            Visibility::Protected,
+                            name_span,
+                        ));
+                    }
                     let members = mem::take(&mut aggregate.items)
                         .into_iter()
                         .enumerate()
@@ -295,10 +297,10 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     }
 
                     // The annotation was malformed and did not select a target,
-                    // so keep the declaration out of `Symbols` and lowering.
+                    // so keep the declaration out of `Symbols` and lowering. Its
+                    // qualifiers are never classified, so they are not reported.
                     if seen_annotation && annotation.is_none() {
                         item_meta.annotations.reject_remaining(self.reporter);
-                        reject_unused_qualifiers(item_meta.qualifiers, name_span, self.reporter);
                         continue;
                     }
 
@@ -329,13 +331,15 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     });
                 }
                 ast::Item::Enum(enum_) => {
+                    let (name, name_span) = enum_.name;
+                    // Visibility is checked on the declaration name, like free
+                    // functions and patches, rather than the whole item body.
                     if matches!(item_meta.visibility, Some(ast::Visibility::Protected)) {
                         self.reporter.report(Diagnostic::UnusedVisibility(
                             Visibility::Protected,
-                            item_span,
+                            name_span,
                         ));
                     }
-                    let (name, name_span) = enum_.name;
                     let path = QualifiedName::from_base_and_name(path_root, name);
                     let id = interner.intern(Cow::from(&path));
                     if id == predef::ANY_REF {

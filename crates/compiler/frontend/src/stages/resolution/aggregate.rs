@@ -195,27 +195,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                         |ann, _| profile_supported && ann.name == annotation::PROFILE,
                         self.reporter,
                     );
-                    let mut profile_seen = false;
-                    for (ann, ann_span) in annotations.into_vec() {
-                        let [(ast::Expr::Constant(ast::Constant::String(label)), _)] =
-                            &ann.args[..]
-                        else {
-                            self.reporter.report(Diagnostic::InvalidAnnotationUsage(
-                                AnnotationUsage::Profile,
-                                ann_span,
-                            ));
-                            continue;
-                        };
-                        if profile_seen {
-                            self.reporter.report(Diagnostic::DuplicateAnnotation(
-                                annotation::PROFILE,
-                                ann_span,
-                            ));
-                        } else {
-                            func.properties.profile = Some(label.clone());
-                            profile_seen = true;
-                        }
-                    }
+                    func.properties.profile = annotations.extract_profile(self.reporter);
 
                     let (func_t, type_scope) = self.create_function_env(&func, &types);
                     if func_t.conversion().is_some() {
@@ -280,52 +260,15 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                         },
                         self.reporter,
                     );
-                    let field_annotations = annotations.into_vec();
-
-                    let mut properties = Vec::new();
-                    let mut hint = None;
-                    for (ann, ann_span) in field_annotations {
-                        match (ann.name, &ann.args[..]) {
-                            (
-                                annotation::RUNTIME_PROPERTY,
-                                [
-                                    (ast::Expr::Constant(ast::Constant::String(key)), _),
-                                    (ast::Expr::Constant(ast::Constant::String(value)), _),
-                                ],
-                            ) => properties.push((key.clone(), value.clone())),
-                            (
-                                annotation::HINT,
-                                [(ast::Expr::Constant(ast::Constant::String(value)), _)],
-                            ) => {
-                                if hint.replace(value.clone()).is_some() {
-                                    self.reporter.report(Diagnostic::DuplicateAnnotation(
-                                        annotation::HINT,
-                                        ann_span,
-                                    ));
-                                }
-                            }
-                            (annotation::RUNTIME_PROPERTY, _) => {
-                                self.reporter.report(Diagnostic::InvalidAnnotationUsage(
-                                    AnnotationUsage::RuntimeProperty,
-                                    ann_span,
-                                ));
-                            }
-                            (annotation::HINT, _) => {
-                                self.reporter.report(Diagnostic::InvalidAnnotationUsage(
-                                    AnnotationUsage::Hint,
-                                    ann_span,
-                                ));
-                            }
-                            _ => unreachable!(),
-                        }
-                    }
+                    let (properties, hint) = annotations.extract_field_metadata(self.reporter);
 
                     let (typ, span) = let_.typ.as_ref();
+                    // Qualifiers are only classified once the type resolves, so a
+                    // failed resolution must not report them as unused.
                     let Some(typ) =
                         self.reporter
                             .unwrap_err(types.resolve(typ, &self.symbols, *span))
                     else {
-                        reject_unused_qualifiers(item.qualifiers, name_span, self.reporter);
                         continue;
                     };
                     let flags = self
