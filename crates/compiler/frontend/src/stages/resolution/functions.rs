@@ -526,7 +526,10 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         func_type: &FunctionType<'ctx>,
     ) -> Option<(MethodId<'ctx>, &'a Method<'ctx>)> {
         let entry = agg.methods().by_name(func_name).find(|entry| {
-            entry.func().type_().is_valid()
+            // Static forwarders synthesized for `Self`/`script_ref<Self>`
+            // receivers are call sugar, not patchable declarations.
+            !entry.func().flags().is_static_forwarder()
+                && entry.func().type_().is_valid()
                 && entry
                     .func()
                     .type_()

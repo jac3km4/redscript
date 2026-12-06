@@ -213,8 +213,13 @@ impl<'ctx> CompilationInputs<'ctx> {
                     }
 
                     for (name, method) in script_ref_receiver_methods {
-                        // Avoid adding a wrapper target when it could conflict with an existing method.
-                        if methods.by_name(name).count() > 1 {
+                        // Skip only when an actual instance method of this name
+                        // already exists; multiple static overloads must all get
+                        // their forwarders.
+                        if methods.by_name(name).any(|entry| {
+                            !entry.func().flags().is_static()
+                                && !entry.func().flags().is_static_forwarder()
+                        }) {
                             continue;
                         }
                         methods.add(name, method);
