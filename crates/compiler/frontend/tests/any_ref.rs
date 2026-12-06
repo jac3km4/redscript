@@ -81,7 +81,7 @@ fn any_ref_cannot_be_used_as_a_base_class() {
     let codes = reporter
         .reported()
         .iter()
-        .map(|diagnostic| diagnostic.code())
+        .map(redscript_compiler_frontend::Diagnostic::code)
         .collect::<Vec<_>>();
     assert_eq!(codes, ["UNRESOLVED_TYPE"], "{codes:?}");
     assert_eq!(

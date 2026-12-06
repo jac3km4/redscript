@@ -1028,6 +1028,15 @@ fn reference_signature_dominates<'ctx>(
                     (left, right, false)
                 }
                 (None, None) => (left.type_(), right.type_(), false),
+                // An explicit strong reference and a bare class handle are both
+                // strong, so a strong argument may prefer either by covariance.
+                // Equal classes stay ambiguous: only the class relation decides.
+                (Some((RefType::Strong, left)), None) if arg_is_strong => {
+                    (left, right.type_(), false)
+                }
+                (None, Some((RefType::Strong, right))) if arg_is_strong => {
+                    (left.type_(), right, false)
+                }
                 (Some((RefType::Strong, left)), Some((RefType::Weak, right))) if arg_is_strong => {
                     (left, right, true)
                 }

@@ -502,3 +502,44 @@ fn strong_parameter_dominates_for_an_inferred_strong_local() {
         },
     );
 }
+
+#[test]
+fn explicit_strong_reference_dominates_a_class_handle_by_covariance() {
+    // `ref<T>` is erased to `T` for ordinary classes, so the explicit strong
+    // form only survives for `@mixedRef` classes. A strong argument then prefers
+    // the more specific strong reference, just like a bare class handle.
+    analyze(
+        "@mixedRef() class Base {}
+         @mixedRef() class Child extends Base {}
+         class Host {
+           public static func Pick(value: ref<Child>) -> Int32 = 1;
+           public static func Pick(value: Base) -> Int32 = 2;
+         }
+         func Run(value: ref<Child>) -> Int32 { return Host.Pick(value); }",
+        |codes, targets| {
+            assert!(codes.is_empty(), "{codes:?}");
+            assert_eq!(targets, ["static Host(ref<Child>)"], "{targets:?}");
+        },
+    );
+}
+
+#[test]
+fn equal_strong_forms_stay_ambiguous_in_either_order() {
+    for declarations in [
+        "public static func Pick(value: ref<Child>) -> Int32 = 1;
+         public static func Pick(value: Child) -> Int32 = 2;",
+        "public static func Pick(value: Child) -> Int32 = 2;
+         public static func Pick(value: ref<Child>) -> Int32 = 1;",
+    ] {
+        analyze(
+            &format!(
+                "@mixedRef() class Child {{}}
+                 class Host {{ {declarations} }}
+                 func Run(value: ref<Child>) -> Int32 {{ return Host.Pick(value); }}"
+            ),
+            |codes, _| {
+                assert_eq!(codes, ["MULTIPLE_MATCHING_OVERLOADS"], "{codes:?}");
+            },
+        );
+    }
+}
