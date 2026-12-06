@@ -228,6 +228,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                                 self.reporter
                                     .report(Diagnostic::IncompatibleAnnotations(*ann_span));
                             }
+                            (annotation::ACCEPT_STATIC_ARRAYS, []) => {}
                             (annotation::INTRINSIC, &[(ast::Expr::Ident(name), span)]) => {
                                 let intrinsic = ir::Intrinsic::try_from(name).map_err(|name| {
                                     Diagnostic::UnknownIntrinsic(name.into(), span)
@@ -349,6 +350,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
 
     pub fn progress<'a>(mut self, scope: &'a Scope<'_, 'ctx>) -> TypeInference<'a, 'ctx> {
         let mut results = vec![];
+        let mut generated_variants = vec![];
         for (path, modules) in mem::take(&mut self.modules) {
             let mut type_scope = scope.types.introduce_scope();
             let mut func_scope = scope.funcs.introduce_scope();
@@ -438,9 +440,12 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
 
                 let mut functions = vec![];
                 for entry in module.functions {
-                    if let Some(item) =
-                        self.process_free_function(entry, &type_scope, &mut declarations)
-                    {
+                    if let Some(item) = self.process_free_function(
+                        entry,
+                        &type_scope,
+                        &mut declarations,
+                        &mut generated_variants,
+                    ) {
                         functions.push(item);
                     }
                 }
@@ -464,6 +469,19 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     declarations,
                     module.span,
                 ));
+            }
+        }
+
+        // Generated variants are compiler-owned boot overloads, so make them
+        // visible to every module's free-function scope after all modules have
+        // been resolved (regardless of declaration order).
+        for module in &mut results {
+            for &variant in &generated_variants {
+                if let Some((path, _)) = self.symbols.get_free_function(variant)
+                    && let Some(name) = path.as_single_component()
+                {
+                    module.add_free_function(name, variant);
+                }
             }
         }
 
@@ -657,6 +675,10 @@ impl<'scope, 'ctx> Scope<'scope, 'ctx> {
     pub fn new(symbols: &Symbols<'ctx>) -> Self {
         let mut types = TypeEnv::with_default_types();
         for (id, _) in symbols.types() {
+            // Internal type constructors are not source-visible.
+            if id == predef::STATIC_ARRAY || id == predef::SIZE {
+                continue;
+            }
             if let Some(name) = id.as_name() {
                 types.add(name, TypeRef::Id(id));
             }

@@ -105,6 +105,28 @@ impl PartialEq for InferredType<'_> {
 
 impl Eq for InferredType<'_> {}
 
+impl crate::types::TypeArgDisplay for InferredType<'_> {
+    fn static_array_len(&self) -> Option<u32> {
+        let app = self.upper_bound()?;
+        (app.id().is_size()).then(|| app.id().size_value()).flatten()
+    }
+}
+
+impl crate::types::TypeArgDisplay for PolyType<'_> {
+    fn static_array_len(&self) -> Option<u32> {
+        match self {
+            Self::Mono(typ) => crate::types::TypeArgDisplay::static_array_len(typ),
+            Self::Var(var) => var
+                .upper()
+                .as_ref()
+                .and_then(crate::types::TypeArgDisplay::static_array_len)
+                .or_else(|| {
+                    crate::types::TypeArgDisplay::static_array_len(&var.lower())
+                }),
+        }
+    }
+}
+
 impl fmt::Display for InferredType<'_> {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

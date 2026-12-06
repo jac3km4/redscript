@@ -851,8 +851,11 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
         base_env: &'env ScopedMap<'env, &'ctx str, PolyType<'ctx>>,
         span: Span,
     ) -> LowerResult<'ctx, ScopedMap<'env, &'ctx str, PolyType<'ctx>>> {
-        if !type_args.is_empty() && type_args.len() != type_.type_params().len() {
-            let expected = type_.type_params().len();
+        // Generated static-array variants append an implicit trailing size
+        // parameter that source code cannot name, so only the authored
+        // parameters count at a call site.
+        let expected = type_.type_params().len() - usize::from(type_.accepts_static_arrays());
+        if !type_args.is_empty() && type_args.len() != expected {
             return Err(Error::InvalidTypeArgCount(expected, type_args.len(), span));
         }
 

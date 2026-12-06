@@ -927,3 +927,27 @@ fn nested_edges_retain_inference_and_reject_occurs_cycles() {
             .is_err()
     );
 }
+
+#[test]
+fn static_array_display_uses_var_size_bounds() {
+    let element = PolyType::nullary(predef::INT32);
+    let display = |size: PolyType<'static>| {
+        InferredTypeApp::new(predef::STATIC_ARRAY, [size, element.clone()]).to_string()
+    };
+
+    assert_eq!(
+        display(PolyType::nullary(TypeId::size(3))),
+        "[Int32; 3]"
+    );
+    assert_eq!(
+        display(PolyType::with_bounds(
+            InferredType::Nothing,
+            Some(InferredType::nullary(TypeId::size(3))),
+        )),
+        "[Int32; 3]"
+    );
+    assert_eq!(
+        display(PolyType::with_bounds(InferredType::Nothing, None)),
+        "[Int32; _]"
+    );
+}

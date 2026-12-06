@@ -30,6 +30,7 @@ mod qualifiers;
 mod query;
 mod semantic_policy;
 mod shared_defaults;
+mod static_arrays;
 mod switch_literals;
 mod temporary_metadata;
 mod unary_negation;

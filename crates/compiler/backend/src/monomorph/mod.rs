@@ -434,6 +434,11 @@ impl<'ctx> Monomorphizer<'ctx> {
             return self.type_(&root, symbols, bundle);
         }
 
+        debug_assert!(
+            !typ.id().is_size(),
+            "static-array size must not be emitted as a pool type"
+        );
+
         let schema = symbols[typ.id()].schema();
 
         if let TypeSchema::Aggregate(agg) = schema
@@ -480,21 +485,20 @@ impl<'ctx> Monomorphizer<'ctx> {
                     };
                     define_type(typ, kind, symbols, bundle)
                 }
-                (_, []) => define_type(typ, PoolTypeKind::Primitive, symbols, bundle),
-                (id, args) => {
-                    if let [arg] = args
-                        && let Some(size) = id.static_array_size()
-                    {
-                        let element_type = self.type_(arg, symbols, bundle);
-                        if let Some(&type_idx) = self.types.get(typ) {
-                            return type_idx;
-                        }
-                        let array_t = PoolTypeKind::StaticArray { element_type, size };
-                        define_type(typ, array_t, symbols, bundle)
-                    } else {
-                        self.class_type(typ, bundle)
+                (id, [size, arg]) if id == predef::STATIC_ARRAY => {
+                    let size = size
+                        .id()
+                        .size_value()
+                        .expect("static array size argument must be reified");
+                    let element_type = self.type_(arg, symbols, bundle);
+                    if let Some(&type_idx) = self.types.get(typ) {
+                        return type_idx;
                     }
+                    let array_t = PoolTypeKind::StaticArray { element_type, size };
+                    define_type(typ, array_t, symbols, bundle)
                 }
+                (_, []) => define_type(typ, PoolTypeKind::Primitive, symbols, bundle),
+                (_, _) => self.class_type(typ, bundle),
             },
             _ => self.class_type(typ, bundle),
         };

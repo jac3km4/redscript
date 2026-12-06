@@ -77,6 +77,16 @@ pub(crate) fn typ_planned<'ctx>(
             None,
         ));
     }
+    if id == predef::STATIC_ARRAY {
+        if let [size, element] = args {
+            let Some(size) = size.upper_bound().and_then(|app| app.id().size_value()) else {
+                return Err(error("static array requires a concrete size", None));
+            };
+            let element = typ_planned(element, symbols, plan)?;
+            return Ok(format!("{element}[{size}]"));
+        }
+        return Err(error("invalid static array type", None));
+    }
     if let [inner] = args {
         let inner_text = typ_planned(inner, symbols, plan)?;
         if id == predef::REF {
@@ -103,9 +113,6 @@ pub(crate) fn typ_planned<'ctx>(
         }
         if id == predef::ARRAY {
             return Ok(format!("array<{inner_text}>"));
-        }
-        if let Some(size) = id.static_array_size() {
-            return Ok(format!("{inner_text}[{size}]"));
         }
     }
     if !args.is_empty() || !def.params().is_empty() {

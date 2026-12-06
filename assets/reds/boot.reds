@@ -36,6 +36,7 @@ public func ArrayClear<A>(out array: [A])
 /// let arr = [1, 2, 3];
 /// ArraySize(arr); // 3
 /// ```
+@acceptStaticArrays()
 @intrinsic(ArraySize)
 public func ArraySize<A>(out array: [A]) -> Int32
 
@@ -56,6 +57,7 @@ public func ArrayResize<A>(out array: [A], newSize: Int32)
 /// let arr = [1, 2, 3];
 /// ArrayFindFirst(arr, 2); // 1
 /// ```
+@acceptStaticArrays()
 @intrinsic(ArrayFindFirst)
 public func ArrayFindFirst<A>(out array: [A], needle: A) -> Int32
 
@@ -66,6 +68,7 @@ public func ArrayFindFirst<A>(out array: [A], needle: A) -> Int32
 /// let arr = [1, 2, 3, 2];
 /// ArrayFindLast(arr, 2); // 3
 /// ```
+@acceptStaticArrays()
 @intrinsic(ArrayFindLast)
 public func ArrayFindLast<A>(out array: [A], needle: A) -> Int32
 
@@ -76,6 +79,7 @@ public func ArrayFindLast<A>(out array: [A], needle: A) -> Int32
 /// let arr = [1, 2, 3];
 /// ArrayContains(arr, 2); // true
 /// ```
+@acceptStaticArrays()
 @intrinsic(ArrayContains)
 public func ArrayContains<A>(out array: [A], needle: A) -> Bool
 
@@ -86,6 +90,7 @@ public func ArrayContains<A>(out array: [A], needle: A) -> Bool
 /// let arr = [1, 2, 3, 2];
 /// ArrayCount(arr, 2); // 2
 /// ```
+@acceptStaticArrays()
 @intrinsic(ArrayCount)
 public func ArrayCount<A>(out array: [A], needle: A) -> Int32
 
@@ -156,6 +161,7 @@ public func ArrayErase<A>(out array: [A], index: Int32)
 /// let arr = [1, 2, 3];
 /// ArrayLast(arr); // 3
 /// ```
+@acceptStaticArrays()
 @intrinsic(ArrayLast)
 public func ArrayLast<A>(out array: [A]) -> A
 

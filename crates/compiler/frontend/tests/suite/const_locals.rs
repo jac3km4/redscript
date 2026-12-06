@@ -388,6 +388,12 @@ fn readonly_script_ref_and_as_ref_assignments_warn() {
         &[Warning, Warning],
     );
     check_diagnostics(
+        "func F() { const arr: [script_ref<Int32>; 1]; let b: script_ref<Int32> = arr[0]; }",
+        &["arr[0]"],
+        SemanticPolicy::default(),
+        &[Warning],
+    );
+    check_diagnostics(
         "func F(const a: script_ref<Int32>) { const c = 0; let b: script_ref<Int32> = a; }",
         &["a"],
         SemanticPolicy::default(),
@@ -427,4 +433,10 @@ fn readonly_script_ref_and_as_ref_assignments_warn() {
         },
         &[],
     );
+}
+
+#[test]
+fn strict_bindings_fixed_size_arrays_are_mutable() {
+    check("func F() { const x: [Int32; 3]; x[0] = 1; }", &["x[0]"]);
+    check("func F() { const x: [Int32; 3]; let y = x[0]; }", &[]);
 }

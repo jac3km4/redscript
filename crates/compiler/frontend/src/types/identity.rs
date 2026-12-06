@@ -15,19 +15,16 @@ pub struct TypeId<'id>(TypeIdRepr<'id>);
 
 impl fmt::Debug for TypeId<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        struct StaticArrayDebug(u32);
-        impl fmt::Debug for StaticArrayDebug {
+        struct SizeDebug(u32);
+        impl fmt::Debug for SizeDebug {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(f, "StaticArray({})", self.0)
+                write!(f, "Size({})", self.0)
             }
         }
 
         match self.0 {
             TypeIdRepr::Named(name) => f.debug_tuple("TypeId").field(&name).finish(),
-            TypeIdRepr::StaticArray(size) => f
-                .debug_tuple("TypeId")
-                .field(&StaticArrayDebug(size))
-                .finish(),
+            TypeIdRepr::Size(size) => f.debug_tuple("TypeId").field(&SizeDebug(size)).finish(),
         }
     }
 }
@@ -35,13 +32,16 @@ impl fmt::Debug for TypeId<'_> {
 #[derive(Debug, Clone, Copy)]
 enum TypeIdRepr<'id> {
     Named(&'id str),
-    StaticArray(u32),
+    /// A reified static-array length. Only meaningful as the first argument of a
+    /// [`predef::STATIC_ARRAY`] application; never a source-level type on its own.
+    Size(u32),
 }
 
 impl TypeId<'_> {
+    /// The reified length argument of a static array.
     #[inline]
-    pub const fn static_array(size: u32) -> Self {
-        Self(TypeIdRepr::StaticArray(size))
+    pub const fn size(size: u32) -> Self {
+        Self(TypeIdRepr::Size(size))
     }
 
     pub fn is_fn(&self) -> bool {
@@ -49,8 +49,8 @@ impl TypeId<'_> {
     }
 
     #[inline]
-    pub const fn is_static_array(&self) -> bool {
-        matches!(self.0, TypeIdRepr::StaticArray(_))
+    pub const fn is_size(&self) -> bool {
+        matches!(self.0, TypeIdRepr::Size(_))
     }
 
     pub fn fn_with_arity(arity: usize) -> Option<Self> {
@@ -58,14 +58,9 @@ impl TypeId<'_> {
     }
 
     #[inline]
-    pub fn try_static_array(size: usize) -> Option<Self> {
-        u32::try_from(size).ok().map(Self::static_array)
-    }
-
-    #[inline]
-    pub const fn static_array_size(&self) -> Option<u32> {
+    pub const fn size_value(&self) -> Option<u32> {
         match self.0 {
-            TypeIdRepr::StaticArray(size) => Some(size),
+            TypeIdRepr::Size(size) => Some(size),
             TypeIdRepr::Named(_) => None,
         }
     }
@@ -76,7 +71,7 @@ impl<'id> TypeId<'id> {
     pub const fn as_name(&self) -> Option<&'id str> {
         match self.0 {
             TypeIdRepr::Named(name) => Some(name),
-            TypeIdRepr::StaticArray(_) => None,
+            TypeIdRepr::Size(_) => None,
         }
     }
 
@@ -84,7 +79,7 @@ impl<'id> TypeId<'id> {
     pub fn as_str(&self) -> Cow<'id, str> {
         match self.0 {
             TypeIdRepr::Named(name) => Cow::Borrowed(name),
-            TypeIdRepr::StaticArray(size) => Cow::Owned(format!("array{size}")),
+            TypeIdRepr::Size(size) => Cow::Owned(format!("size{size}")),
         }
     }
 
@@ -93,7 +88,7 @@ impl<'id> TypeId<'id> {
             TypeIdRepr::Named(name) => {
                 Cow::Borrowed(name.rsplit_once('.').map_or(name, |(_, name)| name))
             }
-            TypeIdRepr::StaticArray(size) => Cow::Owned(format!("array{size}")),
+            TypeIdRepr::Size(size) => Cow::Owned(format!("size{size}")),
         }
     }
 }
@@ -103,7 +98,7 @@ impl PartialEq for TypeId<'_> {
     fn eq(&self, other: &Self) -> bool {
         match (self.0, other.0) {
             (TypeIdRepr::Named(a), TypeIdRepr::Named(b)) => ptr::eq(a.as_ptr(), b.as_ptr()),
-            (TypeIdRepr::StaticArray(a), TypeIdRepr::StaticArray(b)) => a == b,
+            (TypeIdRepr::Size(a), TypeIdRepr::Size(b)) => a == b,
             _ => false,
         }
     }
@@ -116,9 +111,9 @@ impl Hash for TypeId<'_> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         match self.0 {
             TypeIdRepr::Named(name) => ptr::hash(name.as_ptr(), state),
-            TypeIdRepr::StaticArray(size) => {
+            TypeIdRepr::Size(size) => {
                 // Single write_usize satisfies IdentityHashable's IdentityHasher<usize> contract,
-                // with bit 0 set so synthetic array hashes do not trivially collide with pointers.
+                // with bit 0 set so synthetic size hashes do not trivially collide with pointers.
                 state.write_usize(
                     (u64::from(size).wrapping_mul(0x9e37_79b9_7f4a_7c15) as usize) | 1,
                 );
@@ -134,7 +129,7 @@ impl fmt::Display for TypeId<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
             TypeIdRepr::Named(name) => f.write_str(name),
-            TypeIdRepr::StaticArray(size) => write!(f, "array{size}"),
+            TypeIdRepr::Size(size) => write!(f, "size{size}"),
         }
     }
 }
@@ -498,6 +493,8 @@ pub mod predef {
         WREF => "wref",
         SCRIPT_REF => "script_ref",
         ARRAY => "array",
+        STATIC_ARRAY => "$StaticArray",
+        SIZE => "$Size",
 
         FUNCTION0 => "Function0",
         FUNCTION1 => "Function1",
@@ -531,32 +528,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn static_array_type_ids_preserve_size_identity_and_hashing() {
+    fn size_type_ids_preserve_value_identity_and_hashing() {
         let interner = TypeInterner::default();
         let named_array1 = interner.intern("array1");
-        let a0 = TypeId::static_array(0);
-        let a1 = TypeId::static_array(1);
-        let a17 = TypeId::static_array(17);
-        let a_max = TypeId::static_array(u32::MAX);
+        let a0 = TypeId::size(0);
+        let a1 = TypeId::size(1);
+        let a17 = TypeId::size(17);
+        let a_max = TypeId::size(u32::MAX);
 
         assert_ne!(a1, named_array1);
         assert_ne!(a0, a1);
         assert_ne!(a17, a_max);
-        assert_eq!(TypeId::try_static_array(17), Some(a17));
-        assert_eq!(TypeId::try_static_array(u32::MAX as usize), Some(a_max));
-        #[cfg(target_pointer_width = "64")]
-        assert_eq!(TypeId::try_static_array(u32::MAX as usize + 1), None);
 
-        assert!(a17.is_static_array());
-        assert_eq!(a17.static_array_size(), Some(17));
-        assert_eq!(a_max.static_array_size(), Some(u32::MAX));
+        assert!(a17.is_size());
+        assert_eq!(a17.size_value(), Some(17));
+        assert_eq!(a_max.size_value(), Some(u32::MAX));
         assert_eq!(a17.as_name(), None);
-        assert_eq!(a17.as_str(), "array17");
-        assert_eq!(a17.simple_name(), "array17");
-        assert_eq!(a17.to_string(), "array17");
+        assert_eq!(a17.as_str(), "size17");
+        assert_eq!(a17.simple_name(), "size17");
+        assert_eq!(a17.to_string(), "size17");
 
-        assert!(!named_array1.is_static_array());
-        assert_eq!(named_array1.static_array_size(), None);
+        assert!(!named_array1.is_size());
+        assert_eq!(named_array1.size_value(), None);
         assert_eq!(named_array1.as_name(), Some("array1"));
 
         let mut map: HashMap<TypeId<'_>, u32, BuildIdentityHasher<usize>> = HashMap::default();
@@ -565,10 +558,10 @@ mod tests {
         map.insert(a17, 17);
         map.insert(a_max, u32::MAX);
         map.insert(named_array1, 99);
-        assert_eq!(map.get(&TypeId::static_array(0)), Some(&0));
-        assert_eq!(map.get(&TypeId::static_array(1)), Some(&1));
-        assert_eq!(map.get(&TypeId::static_array(17)), Some(&17));
-        assert_eq!(map.get(&TypeId::static_array(u32::MAX)), Some(&u32::MAX));
+        assert_eq!(map.get(&TypeId::size(0)), Some(&0));
+        assert_eq!(map.get(&TypeId::size(1)), Some(&1));
+        assert_eq!(map.get(&TypeId::size(17)), Some(&17));
+        assert_eq!(map.get(&TypeId::size(u32::MAX)), Some(&u32::MAX));
         assert_eq!(map.get(&named_array1), Some(&99));
     }
 

@@ -460,7 +460,16 @@ where
         PoolTypeKind::Array(inner) => (predef::ARRAY, inner),
         PoolTypeKind::ScriptRef(inner) => (predef::SCRIPT_REF, inner),
         PoolTypeKind::StaticArray { element_type, size } => {
-            (TypeId::static_array(size), element_type)
+            let size_arg = T::from((TypeId::size(size), Shared::new([])));
+            let arg = bundle
+                .get_item(element_type)
+                .ok_or_else(|| Error::MissingPoolItem("type argument", element_type.into()))?;
+            let LoadedType { typ, unsupported } =
+                load_type::<T>(arg, bundle, interner, flags)?;
+            return Ok(LoadedType {
+                typ: T::from((predef::STATIC_ARRAY, Shared::new([size_arg, typ]))),
+                unsupported,
+            });
         }
     };
     let arg = bundle

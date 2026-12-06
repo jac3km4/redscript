@@ -734,6 +734,30 @@ impl<'ctx> Type<'ctx> {
             .upper_bound(symbols)
             .and_then(|app| app.args().get(index)?.ref_type(symbols))
     }
+
+    /// Reference kind of an array expression's element type.
+    ///
+    /// `array<T>` stores `T` as argument 0, while `[T; N]` stores the reified
+    /// length first and `T` as argument 1.
+    pub fn array_element_ref_type(&self, symbols: &Symbols<'ctx>) -> Option<crate::RefType> {
+        fn element_index(id: TypeId<'_>) -> usize {
+            usize::from(id == predef::STATIC_ARRAY)
+        }
+        if let Some(typ) = self.0.coalesced.get() {
+            return match typ {
+                types::Type::Data(app) => app
+                    .args()
+                    .get(element_index(app.id()))
+                    .and_then(types::Type::ref_type),
+                _ => None,
+            };
+        }
+        self.0.poly.upper_bound(symbols).and_then(|app| {
+            app.args()
+                .get(element_index(app.id()))?
+                .ref_type(symbols)
+        })
+    }
 }
 
 impl<'ctx> From<PolyType<'ctx>> for Type<'ctx> {

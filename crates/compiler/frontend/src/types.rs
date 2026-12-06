@@ -257,10 +257,37 @@ impl<'ctx, T: Clone> TypeApp<'ctx, T> {
     }
 }
 
-impl<'ctx, T: fmt::Display> TypeApp<'ctx, T> {
+/// Type arguments that can expose a reified static-array length for display.
+pub trait TypeArgDisplay: fmt::Display {
+    fn static_array_len(&self) -> Option<u32>;
+}
+
+impl TypeArgDisplay for Type<'_> {
+    fn static_array_len(&self) -> Option<u32> {
+        self.upper_bound()
+            .filter(|app| app.id().is_size())
+            .and_then(|app| app.id().size_value())
+    }
+}
+
+impl TypeArgDisplay for MonoType<'_> {
+    fn static_array_len(&self) -> Option<u32> {
+        self.id().size_value()
+    }
+}
+
+impl<'ctx, T: fmt::Display + TypeArgDisplay> TypeApp<'ctx, T> {
     pub(super) fn display(&self, compact: bool) -> impl fmt::Display + use<'_, 'ctx, T> {
         let sep = if compact { "," } else { ", " };
         DisplayFn::new(move |f: &mut fmt::Formatter<'_>| {
+            if self.id == predef::STATIC_ARRAY
+                && let [size, element] = self.args.as_slice()
+            {
+                return match size.static_array_len() {
+                    Some(size) => write!(f, "[{element}; {size}]"),
+                    None => write!(f, "[{element}; _]"),
+                };
+            }
             write!(f, "{}", self.id)?;
             let args = self.args.as_slice();
             if !args.is_empty() {

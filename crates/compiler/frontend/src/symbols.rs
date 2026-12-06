@@ -71,6 +71,26 @@ impl<'ctx> Symbols<'ctx> {
             type<T: Invariant> Array;
         };
 
+        types.insert(
+            predef::STATIC_ARRAY,
+            TypeDef::new(
+                [
+                    TypeParamVar::new("Size", Variance::Invariant, None, None).into(),
+                    TypeParamVar::new("T", Variance::Invariant, None, None).into(),
+                ],
+                TypeSchema::Primitive,
+                ["A fixed-size array `[T; N]`."],
+            ),
+        );
+        types.insert(
+            predef::SIZE,
+            TypeDef::new(
+                [],
+                TypeSchema::Primitive,
+                ["Internal reified static-array length."],
+            ),
+        );
+
         // Synthetic top of the class hierarchy. It has no engine representation:
         // coalescing rewrites it to `ISerializable` (or `IScriptable` when the
         // engine root is absent). Inserting it as the root's base keeps every
@@ -105,11 +125,7 @@ impl<'ctx> Symbols<'ctx> {
 
     #[inline]
     pub fn get_type(&self, id: TypeId<'ctx>) -> Option<&TypeDef<'ctx>> {
-        self.types.get(if id.is_static_array() {
-            &predef::ARRAY
-        } else {
-            &id
-        })
+        self.types.get(if id.is_size() { &predef::SIZE } else { &id })
     }
 
     /// The aggregate schema for `id`, if it is a class or struct.
@@ -132,12 +148,12 @@ impl<'ctx> Symbols<'ctx> {
     }
 
     pub fn add_type(&mut self, id: TypeId<'ctx>, def: TypeDef<'ctx>) {
-        debug_assert!(!id.is_static_array(), "static array types are built-in");
+        debug_assert!(!id.is_size(), "size arguments are not type definitions");
         self.types.insert(id, def);
     }
 
     pub fn add_type_if_none(&mut self, id: TypeId<'ctx>, def: TypeDef<'ctx>) {
-        debug_assert!(!id.is_static_array(), "static array types are built-in");
+        debug_assert!(!id.is_size(), "size arguments are not type definitions");
         self.types.entry(id).or_insert(def);
     }
 

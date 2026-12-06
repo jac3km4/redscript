@@ -22,6 +22,10 @@ impl<'a, 'ctx> MangledType<'a, 'ctx> {
 
 impl fmt::Display for MangledType<'_, '_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        debug_assert!(
+            !self.typ.id().is_size(),
+            "static-array size must not be mangled directly"
+        );
         match self.symbols[self.typ.id()].schema() {
             TypeSchema::Aggregate(agg) => {
                 if agg.flags().is_class_handle() {
@@ -36,19 +40,19 @@ impl fmt::Display for MangledType<'_, '_> {
             TypeSchema::Enum(_) => {
                 write!(f, "{}", self.typ)
             }
-            TypeSchema::Primitive => match (
-                self.typ.id(),
-                self.typ.id().static_array_size(),
-                self.typ.args(),
-            ) {
-                (_, Some(size), [arg]) => {
+            TypeSchema::Primitive => match (self.typ.id(), self.typ.args()) {
+                (id, [size, arg]) if id == predef::STATIC_ARRAY => {
+                    let size = size
+                        .id()
+                        .size_value()
+                        .expect("static array size argument must be reified");
                     write!(f, "{}[{}]", MangledType::new(arg, self.symbols), size)
                 }
-                (id, _, [arg]) if id == predef::REF || id == predef::WREF => {
+                (id, [arg]) if id == predef::REF || id == predef::WREF => {
                     write!(f, "{id}:{arg}")
                 }
-                (id, _, [arg]) => write!(f, "{id}:{}", MangledType::new(arg, self.symbols)),
-                (id, _, _) => write!(f, "{id}"),
+                (id, [arg]) => write!(f, "{id}:{}", MangledType::new(arg, self.symbols)),
+                (id, _) => write!(f, "{id}"),
             },
         }
     }
@@ -250,7 +254,13 @@ mod tests {
         );
         assert_eq!(
             MangledType::new(
-                &MonoType::new(TypeId::static_array(1), [MonoType::nullary(predef::UINT8)]),
+                &MonoType::new(
+                    predef::STATIC_ARRAY,
+                    [
+                        MonoType::nullary(TypeId::size(1)),
+                        MonoType::nullary(predef::UINT8)
+                    ]
+                ),
                 &symbols
             )
             .to_string(),

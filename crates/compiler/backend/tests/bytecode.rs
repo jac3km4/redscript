@@ -95,6 +95,42 @@ fn array_default_initialization_clears_only_when_repeated() {
     assert!(looped.contains("array.clear"), "{looped}");
 }
 
+#[test]
+fn fixed_size_array_intrinsics_emit_static_instructions() {
+    let sources = SourceMap::new();
+    sources.populate_boot_lib();
+    sources.push_back(
+        "static-arrays.reds",
+        "
+        func Use(a: [Int32; 3]) -> Int32 {
+            let size = ArraySize(a);
+            let first = ArrayFindFirst(a, 2);
+            let last = ArrayFindLast(a, 2);
+            let contains = ArrayContains(a, 2);
+            let count = ArrayCount(a, 2);
+            let tail = ArrayLast(a);
+            return 0;
+        }
+        ",
+    );
+    let output = compile_sources(&sources, |_| {}, Path::new("static-arrays.reds"));
+    assert!(!output.contains("assembly error"), "{output}");
+    for instruction in [
+        "static_array.size",
+        "static_array.find_first",
+        "static_array.find_last",
+        "static_array.contains",
+        "static_array.count",
+        "static_array.last",
+    ] {
+        assert!(
+            output.contains(instruction),
+            "missing {instruction}\n{output}"
+        );
+    }
+    assert!(output.contains("Int32[3]"), "{output}");
+}
+
 fn data_path(relative: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/data")
@@ -789,4 +825,102 @@ fn any_ref_materializes_to_the_engine_root_in_bundles() {
         assert_ne!(name, "AnyRef", "synthetic AnyRef leaked into the bundle");
         assert_ne!(name, "ref:AnyRef", "synthetic AnyRef leaked into the bundle");
     }
+}
+
+#[test]
+fn fixed_size_array_intrinsics_define_static_array_types() {
+    let sources = SourceMap::new();
+    sources.populate_boot_lib();
+    sources.push_back(
+        "static-arrays.reds",
+        "
+        func Use(a: [Int32; 3]) -> Int32 {
+            let size = ArraySize(a);
+            let first = ArrayFindFirst(a, 2);
+            let last = ArrayFindLast(a, 2);
+            let contains = ArrayContains(a, 2);
+            let count = ArrayCount(a, 2);
+            let tail = ArrayLast(a);
+            return 0;
+        }
+        func UseDynamic(a: array<Int32>) -> Int32 {
+            let size = ArraySize(a);
+            return 0;
+        }
+        ",
+    );
+    let bundle = monomorphize(&sources, Path::new("static-arrays.reds"));
+
+    let (static_idx, _) = bundle
+        .indexed_definitions()
+        .find_map(|def| match def {
+            IndexedDefinition::Type(idx, typ)
+                if matches!(typ.kind(), TypeKind::StaticArray { size: 3, .. }) =>
+            {
+                Some((idx, typ))
+            }
+            _ => None,
+        })
+        .expect("missing static array type");
+    let TypeKind::StaticArray {
+        element_type,
+        size,
+    } = bundle[static_idx].kind()
+    else {
+        unreachable!()
+    };
+    assert_eq!(size, 3);
+    assert_eq!(&*bundle[bundle[element_type].name()], "Int32");
+
+    let instrs = bundle_function(&bundle, "Use")
+        .body()
+        .code_iter()
+        .map(Result::unwrap)
+        .collect::<Vec<_>>();
+    assert!(
+        instrs
+            .iter()
+            .any(|instr| matches!(instr, Instr::StaticArraySize(idx) if *idx == static_idx)),
+        "{instrs:?}"
+    );
+    assert!(
+        instrs.iter().any(
+            |instr| matches!(instr, Instr::StaticArrayFindFirst(idx) if *idx == static_idx)
+        ),
+        "{instrs:?}"
+    );
+    assert!(
+        instrs
+            .iter()
+            .any(|instr| matches!(instr, Instr::StaticArrayFindLast(idx) if *idx == static_idx)),
+        "{instrs:?}"
+    );
+    assert!(
+        instrs
+            .iter()
+            .any(|instr| matches!(instr, Instr::StaticArrayContains(idx) if *idx == static_idx)),
+        "{instrs:?}"
+    );
+    assert!(
+        instrs
+            .iter()
+            .any(|instr| matches!(instr, Instr::StaticArrayCount(idx) if *idx == static_idx)),
+        "{instrs:?}"
+    );
+    assert!(
+        instrs
+            .iter()
+            .any(|instr| matches!(instr, Instr::StaticArrayLast(idx) if *idx == static_idx)),
+        "{instrs:?}"
+    );
+
+    let dynamic = bundle_function(&bundle, "UseDynamic")
+        .body()
+        .code_iter()
+        .map(Result::unwrap)
+        .collect::<Vec<_>>();
+    assert!(
+        dynamic.iter().any(|instr| matches!(instr, Instr::ArraySize(_))),
+        "{dynamic:?}"
+    );
 }

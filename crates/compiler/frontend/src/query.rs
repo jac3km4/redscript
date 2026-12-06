@@ -102,11 +102,17 @@ pub fn expr_type<'ctx>(
         }
         ir::Expr::Index { array_type, .. } => {
             let typ = array_type.coalesced(symbols)?;
-            if let Type::Data(app) = &typ
-                && (app.id() == predef::ARRAY || app.id().is_static_array())
-                && let [element] = app.args()
-            {
-                return Ok(element.clone());
+            if let Type::Data(app) = &typ {
+                if app.id() == predef::ARRAY
+                    && let [element] = app.args()
+                {
+                    return Ok(element.clone());
+                }
+                if app.id() == predef::STATIC_ARRAY
+                    && let [_, element] = app.args()
+                {
+                    return Ok(element.clone());
+                }
             }
             return Err(QueryError::InvalidArray(typ));
         }

@@ -5,6 +5,7 @@ pub mod annotation {
     pub const ADD_METHOD: &str = "addMethod";
     pub const ADD_FIELD: &str = "addField";
     pub const INTRINSIC: &str = "intrinsic";
+    pub const ACCEPT_STATIC_ARRAYS: &str = "acceptStaticArrays";
     pub const NEVER_REF: &str = "neverRef";
     pub const MIXED_REF: &str = "mixedRef";
     pub const NAME_IMPLEMENTATION: &str = "nameImplementation";

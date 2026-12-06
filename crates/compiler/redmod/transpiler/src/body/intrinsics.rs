@@ -75,6 +75,14 @@ impl<'a, 'ctx> Body<'a, 'ctx> {
             let Type::Data(array) = self.type_of(recv)? else {
                 return Err(error("unresolved array receiver", Some(recv.span())));
             };
+            if array.id() == predef::STATIC_ARRAY {
+                // REDmod only resolves member operations on dynamic arrays, so a
+                // fixed-size receiver has no equivalent member call to emit.
+                return Err(error(
+                    "array operations on fixed-size arrays are not supported",
+                    Some(recv.span()),
+                ));
+            }
             let [element] = array.args() else {
                 return Err(error("missing array element type", Some(recv.span())));
             };

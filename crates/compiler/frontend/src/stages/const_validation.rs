@@ -317,7 +317,7 @@ impl<'ctx> ConstWrites<'_, 'ctx> {
                 self.symbols[*field].type_().ref_type() == Some(RefType::Script)
             }
             ir::Expr::Index { array_type, .. } => {
-                array_type.arg_ref_type(self.symbols, 0) == Some(RefType::Script)
+                array_type.array_element_ref_type(self.symbols) == Some(RefType::Script)
             }
             ir::Expr::Call { call, .. } => match &**call {
                 ir::Call::FreeFunction { function, .. } => {
@@ -353,7 +353,7 @@ impl<'ctx> ConstWrites<'_, 'ctx> {
     fn mutable_type(&self, typ: &Type<'ctx>) -> bool {
         typ.ref_type().is_some()
             || typ.upper_bound().is_some_and(|typ| {
-                typ.id() == predef::ARRAY
+                typ.id() == predef::ARRAY || typ.id() == predef::STATIC_ARRAY
                     || self
                         .symbols
                         .get_type(typ.id())

@@ -1,5 +1,5 @@
 use redscript_compiler_frontend::ast::Span;
-use redscript_compiler_frontend::{MonoType, RefType, TypeSchema, ir, predef};
+use redscript_compiler_frontend::{MonoType, RefType, TypeId, TypeSchema, ir, predef};
 use redscript_io::{
     Conditional, FunctionIndex as PoolFunctionIndex, Instr, InvokeFlags, Jump,
     TypeIndex as PoolTypeIndex,
@@ -483,26 +483,61 @@ impl<'scope, 'ctx> Assembler<'scope, 'ctx> {
                 | ir::Intrinsic::ArrayLast
                 | ir::Intrinsic::ArraySort
                 | ir::Intrinsic::ArraySortByPredicate,
-                [arg],
+                [arg, extra @ ..],
             ) => {
-                let array_t = MonoType::new(predef::ARRAY, [arg.clone()]);
-                let instr = match intrinsic {
-                    ir::Intrinsic::ArrayClear => Instr::ArrayClear,
-                    ir::Intrinsic::ArraySize => Instr::ArraySize,
-                    ir::Intrinsic::ArrayResize => Instr::ArrayResize,
-                    ir::Intrinsic::ArrayFindFirst => Instr::ArrayFindFirst,
-                    ir::Intrinsic::ArrayFindLast => Instr::ArrayFindLast,
-                    ir::Intrinsic::ArrayContains => Instr::ArrayContains,
-                    ir::Intrinsic::ArrayCount => Instr::ArrayCount,
-                    ir::Intrinsic::ArrayPush => Instr::ArrayPush,
-                    ir::Intrinsic::ArrayPop => Instr::ArrayPop,
-                    ir::Intrinsic::ArrayInsert => Instr::ArrayInsert,
-                    ir::Intrinsic::ArrayRemove => Instr::ArrayRemove,
-                    ir::Intrinsic::ArrayGrow => Instr::ArrayGrow,
-                    ir::Intrinsic::ArrayErase => Instr::ArrayErase,
-                    ir::Intrinsic::ArrayLast => Instr::ArrayLast,
-                    ir::Intrinsic::ArraySort => Instr::ArraySort,
-                    ir::Intrinsic::ArraySortByPredicate => Instr::ArraySortByPredicate,
+                // Static-array variants carry the reified length as a trailing
+                // type argument; dynamic calls only have the element type. The
+                // generated overload marks itself, so a missing length is an
+                // assembler error rather than a silent downgrade to the dynamic
+                // instruction.
+                let static_size = if function.type_().accepts_static_arrays()
+                    && matches!(
+                        intrinsic,
+                        ir::Intrinsic::ArraySize
+                            | ir::Intrinsic::ArrayFindFirst
+                            | ir::Intrinsic::ArrayFindLast
+                            | ir::Intrinsic::ArrayContains
+                            | ir::Intrinsic::ArrayCount
+                            | ir::Intrinsic::ArrayLast
+                    ) {
+                    let Some(size) = extra.iter().find_map(|typ| typ.id().size_value()) else {
+                        return Err(AssembleError::InvalidIntrinsic(intrinsic, span));
+                    };
+                    Some(size)
+                } else {
+                    None
+                };
+                let array_t = if let Some(size) = static_size {
+                    MonoType::new(
+                        predef::STATIC_ARRAY,
+                        [MonoType::nullary(TypeId::size(size)), arg.clone()],
+                    )
+                } else {
+                    MonoType::new(predef::ARRAY, [arg.clone()])
+                };
+                let instr = match (intrinsic, static_size.is_some()) {
+                    (ir::Intrinsic::ArraySize, true) => Instr::StaticArraySize,
+                    (ir::Intrinsic::ArrayFindFirst, true) => Instr::StaticArrayFindFirst,
+                    (ir::Intrinsic::ArrayFindLast, true) => Instr::StaticArrayFindLast,
+                    (ir::Intrinsic::ArrayContains, true) => Instr::StaticArrayContains,
+                    (ir::Intrinsic::ArrayCount, true) => Instr::StaticArrayCount,
+                    (ir::Intrinsic::ArrayLast, true) => Instr::StaticArrayLast,
+                    (ir::Intrinsic::ArrayClear, _) => Instr::ArrayClear,
+                    (ir::Intrinsic::ArraySize, _) => Instr::ArraySize,
+                    (ir::Intrinsic::ArrayResize, _) => Instr::ArrayResize,
+                    (ir::Intrinsic::ArrayFindFirst, _) => Instr::ArrayFindFirst,
+                    (ir::Intrinsic::ArrayFindLast, _) => Instr::ArrayFindLast,
+                    (ir::Intrinsic::ArrayContains, _) => Instr::ArrayContains,
+                    (ir::Intrinsic::ArrayCount, _) => Instr::ArrayCount,
+                    (ir::Intrinsic::ArrayPush, _) => Instr::ArrayPush,
+                    (ir::Intrinsic::ArrayPop, _) => Instr::ArrayPop,
+                    (ir::Intrinsic::ArrayInsert, _) => Instr::ArrayInsert,
+                    (ir::Intrinsic::ArrayRemove, _) => Instr::ArrayRemove,
+                    (ir::Intrinsic::ArrayGrow, _) => Instr::ArrayGrow,
+                    (ir::Intrinsic::ArrayErase, _) => Instr::ArrayErase,
+                    (ir::Intrinsic::ArrayLast, _) => Instr::ArrayLast,
+                    (ir::Intrinsic::ArraySort, _) => Instr::ArraySort,
+                    (ir::Intrinsic::ArraySortByPredicate, _) => Instr::ArraySortByPredicate,
                     _ => unreachable!(),
                 };
                 emit_typed(self, &array_t, instr);

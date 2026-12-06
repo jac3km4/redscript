@@ -13,6 +13,9 @@ pub struct FunctionType<'ctx> {
     return_type: Type<'ctx>,
     properties: FunctionProperties<'ctx>,
     invalid_signature: bool,
+    /// Generated `@acceptStaticArrays` variant. Trailing type parameters may be
+    /// omitted at a call site (the size parameter is implicit).
+    accepts_static_arrays: bool,
 }
 
 impl<'ctx> FunctionType<'ctx> {
@@ -28,7 +31,20 @@ impl<'ctx> FunctionType<'ctx> {
             return_type: ret_t,
             properties: FunctionProperties::default(),
             invalid_signature: false,
+            accepts_static_arrays: false,
         }
+    }
+
+    /// Whether trailing type parameters may be omitted because this is a
+    /// generated static-array variant of an intrinsic.
+    #[inline]
+    pub fn accepts_static_arrays(&self) -> bool {
+        self.accepts_static_arrays
+    }
+
+    pub fn with_accepts_static_arrays(mut self, accepts: bool) -> Self {
+        self.accepts_static_arrays = accepts;
+        self
     }
 
     /// Invalid signatures retain their written slots for analysis only. Unresolved
@@ -128,6 +144,7 @@ impl Default for FunctionType<'_> {
             return_type: Type::nullary(predef::VOID),
             properties: FunctionProperties::default(),
             invalid_signature: false,
+            accepts_static_arrays: false,
         }
     }
 }

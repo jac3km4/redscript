@@ -13,11 +13,31 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         }: ParsedFunction<'ctx>,
         types: &TypeEnv<'a, 'ctx>,
         declarations: &mut Vec<(ast::FileId, DeclarationPath, ResolvedDeclaration<'ctx>)>,
+        variants: &mut Vec<FreeFunctionIndex>,
     ) -> Option<FuncItemKind<'a, 'ctx>> {
         let (name, name_span) = function.name;
         let (func_t, type_scope) = self.create_function_env(&function, types);
         let param_names = function.param_names().collect::<Box<[_]>>();
         let span = meta.span;
+
+        // `@acceptStaticArrays` is only meaningful on an `@intrinsic` (which is
+        // itself restricted to the boot library). Invalid uses are rejected here
+        // and never generate a variant.
+        let accept_static_arrays = match meta
+            .annotations
+            .iter()
+            .find(|(ann, _)| ann.name == annotation::ACCEPT_STATIC_ARRAYS)
+        {
+            Some((_, ann_span))
+                if !matches!(&annotation, Some(FunctionAnnotation::Intrinsic(_))) =>
+            {
+                self.reporter
+                    .report(Diagnostic::IncompatibleAnnotations(*ann_span));
+                false
+            }
+            Some(_) => true,
+            None => false,
+        };
 
         let mut intrinsic: Option<ir::Intrinsic> = None;
         let mut replaced: Option<MethodId<'ctx>> = None;
@@ -90,7 +110,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
 
                 let forwarder =
                     extract_static_forwarder(&func_t, cls_id, flags, &meta.doc, name_span);
-                let member = Method::new(flags, func_t, base, meta.doc, Some(name_span));
+                let member = Method::new(flags, func_t, base, meta.doc.clone(), Some(name_span));
                 let methods = self.symbols[cls_id]
                     .schema_mut()
                     .as_aggregate_mut()
@@ -127,10 +147,19 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         }
 
         let mut qs = meta.qualifiers;
+        // Build the static-array variant while the original signature is still
+        // owned here; it is added as an overload after the primary function.
+        let static_variant = accept_static_arrays
+            .then(|| static_array_variant(&func_t))
+            .flatten();
         let (free_func, body) = match (function.body, intrinsic, replaced, wrapped) {
             (None, Some(intrinsic), None, None) => {
-                let intrinsic =
-                    FreeFunction::new_intrinsic(func_t, intrinsic, meta.doc, Some(name_span));
+                let intrinsic = FreeFunction::new_intrinsic(
+                    func_t,
+                    intrinsic,
+                    meta.doc.clone(),
+                    Some(name_span),
+                );
                 (intrinsic, None)
             }
             (body, None, None, None)
@@ -146,7 +175,7 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                     .with_is_native(qs.take_flag(ast::ItemQualifiers::NATIVE))
                     .with_is_cast(is_cast)
                     .with_is_operator(is_operator);
-                let func = FreeFunction::new(flags, func_t, meta.doc, Some(name_span));
+                let func = FreeFunction::new(flags, func_t, meta.doc.clone(), Some(name_span));
                 (func, body)
             }
             (Some(body), None, Some(replaced), None) => {
@@ -179,6 +208,23 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         }
 
         self.symbols.set_free_function(index, free_func);
+        // `@acceptStaticArrays` duplicates the intrinsic as an overload whose
+        // array parameters take a reified length. Fixed-size arrays select this
+        // variant; `array<T>` keeps selecting the original overload. Boot is the
+        // only place `@intrinsic` is allowed, so the variant is root-level and
+        // public like its primary declaration.
+        if let (Some(variant_t), Some(intrinsic)) = (static_variant, intrinsic) {
+            let variant =
+                FreeFunction::new_intrinsic(variant_t, intrinsic, meta.doc, Some(name_span));
+            let qualified_path: QualifiedName<'ctx> = std::iter::once(name).collect();
+            let variant_index = self.symbols.add_free_function(qualified_path.clone(), variant);
+            variants.push(variant_index);
+            let res = self
+                .module_map
+                .add_function(qualified_path, variant_index, true)
+                .map_err(|_| Diagnostic::NameRedefinition(name, name_span));
+            self.reporter.unwrap_err(res);
+        }
         if let Some(body) = body {
             Some(FuncItemKind::FreeFunction(
                 FuncItem::new(index, span, name_span, param_names, body, type_scope)
@@ -490,4 +536,47 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
         })?;
         Some((MethodId::new(id, *entry.key()), *entry.func()))
     }
+}
+
+/// Builds the `@acceptStaticArrays` variant of an intrinsic: each top-level
+/// `array<T>` parameter becomes `static_array<T; N>` for a fresh trailing size
+/// parameter `N`. Returns `None` when the signature has no array parameter.
+fn static_array_variant<'ctx>(func_t: &FunctionType<'ctx>) -> Option<FunctionType<'ctx>> {
+    let size_var: crate::Shared<TypeParamVar<'ctx>> =
+        TypeParamVar::new("ArraySize", crate::Variance::Invariant, None, None).into();
+    let size_ty = Type::Ctx(size_var.clone());
+    let mut rewrote = false;
+    let params = func_t
+        .params()
+        .iter()
+        .map(|param| {
+            let typ = match param.type_() {
+                Type::Data(app) if app.id() == predef::ARRAY && app.args().len() == 1 => {
+                    rewrote = true;
+                    Type::app(
+                        predef::STATIC_ARRAY,
+                        [size_ty.clone(), app.args()[0].clone()],
+                    )
+                }
+                other => other.clone(),
+            };
+            Param::new(param.name(), param.flags(), typ, param.span())
+        })
+        .collect::<Box<[_]>>();
+    if !rewrote {
+        return None;
+    }
+    // The size parameter is trailing so explicit user type arguments for the
+    // element keep lining up.
+    let type_params = func_t
+        .type_params()
+        .iter()
+        .cloned()
+        .chain(std::iter::once(size_var))
+        .collect::<Box<[_]>>();
+    Some(
+        FunctionType::new(type_params, params, func_t.return_type().clone())
+            .with_properties(func_t.properties().clone())
+            .with_accepts_static_arrays(true),
+    )
 }

@@ -295,9 +295,12 @@ impl<'scope, 'ctx> TypeEnv<'scope, 'ctx> {
             ast::Type::StaticArray(elem, size) => {
                 let (elem, elem_span) = &**elem;
                 let elem = self.resolve(elem, symbols, *elem_span)?;
-                let id = TypeId::try_static_array(*size)
-                    .ok_or(Error::UnsupportedStaticArraySize(*size, span))?;
-                Ok(Type::app(id, [elem]))
+                let size = u32::try_from(*size)
+                    .map_err(|_| Error::UnsupportedStaticArraySize(*size, span))?;
+                Ok(Type::app(
+                    predef::STATIC_ARRAY,
+                    [Type::nullary(TypeId::size(size)), elem],
+                ))
             }
             ast::Type::Fn {
                 params,

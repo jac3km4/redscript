@@ -494,7 +494,7 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
         }
         if expr_t
             .upper_bound(self.symbols)
-            .is_some_and(|typ| typ.id() != predef::ARRAY && !typ.id().is_static_array())
+            .is_some_and(|typ| typ.id() != predef::ARRAY && typ.id() != predef::STATIC_ARRAY)
         {
             let index = self.lower_expr(index, env)?;
             let (call, typ) = self
@@ -506,16 +506,17 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
                 .build()?;
             return Ok((ir::Expr::call(call, span), typ));
         }
-        let type_id = if let Some(typ) = expr_t
-            .upper_bound(self.symbols)
-            .filter(|typ| typ.id().is_static_array())
-        {
-            typ.id()
-        } else {
-            predef::ARRAY
+        let array_t = match expr_t.upper_bound(self.symbols) {
+            Some(app) if app.id() == predef::STATIC_ARRAY => {
+                let size = app
+                    .args()
+                    .first()
+                    .cloned()
+                    .expect("static array has a size argument");
+                Type::app(predef::STATIC_ARRAY, [size, elem_t.clone()]).into_poly()
+            }
+            _ => Type::app(predef::ARRAY, [elem_t.clone()]).into_poly(),
         };
-
-        let array_t = Type::app(type_id, [elem_t.clone()]).into_poly();
         self.coerce(&mut expr, expr_t, array_t.clone(), env, *expr_span)?;
 
         let (index, index_t) = self.lower_expr(index, env)?;

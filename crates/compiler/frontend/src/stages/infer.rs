@@ -709,6 +709,11 @@ impl<'scope, 'ctx> InferStageModule<'scope, 'ctx> {
         &self.classes
     }
 
+    /// Adds a compiler-generated free-function overload to this module's scope.
+    pub fn add_free_function(&mut self, name: &'ctx str, index: crate::FreeFunctionIndex) {
+        self.func_scope.entry(name).or_default().push(index);
+    }
+
     pub fn fields(&self) -> &[FieldItem<'ctx, FieldId<'ctx>>] {
         &self.fields
     }

@@ -1080,6 +1080,34 @@ fn arbitrary_static_array_sizes_transpile_to_native_brackets() {
 }
 
 #[test]
+fn fixed_size_array_member_intrinsics_are_rejected() {
+    // REDmod only resolves member operations on dynamic arrays, so a fixed-size
+    // receiver must fail instead of being emitted as a `T[N]` member call.
+    let sources = SourceMap::new();
+    sources.push_back(
+        "static.reds",
+        "func Read(values: [Int32; 3]) -> Int32 { return ArraySize(values); }",
+    );
+    let interner = TypeInterner::default();
+    let (modules, unit, symbols) = analyze(&sources, &interner);
+    let result = transpile(
+        &[TranspileInput {
+            source: &modules[0],
+            bindings: bindings(&modules[0], &symbols),
+        }],
+        &unit,
+        &symbols,
+    )
+    .unwrap_err();
+    assert!(
+        result[0]
+            .message
+            .contains("array operations on fixed-size arrays are not supported"),
+        "{result:?}"
+    );
+}
+
+#[test]
 fn nested_literal_arrays_transpile_without_sibling_order_errors() {
     let output = convert(
         "func Points() -> array<array<Int32>> { let pixels = [[2, 0], [3, 0]]; return pixels; }",
