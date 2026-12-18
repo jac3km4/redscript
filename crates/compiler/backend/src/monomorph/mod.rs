@@ -1108,11 +1108,11 @@ mod tests {
         let file = sources.push_back("big.reds", &source);
         let monomorphizer = Monomorphizer::new(
             &sources,
-            Default::default(),
-            Default::default(),
-            Default::default(),
-            Default::default(),
-            Default::default(),
+            IndexMap::default(),
+            IndexMap::default(),
+            IndexMap::default(),
+            IndexMap::default(),
+            IndexMap::default(),
         );
 
         assert_eq!(monomorphizer.source_line(Span::new(0, 1, file)), 1);

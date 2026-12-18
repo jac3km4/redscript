@@ -180,6 +180,21 @@ fn module_condition<'a>(expr: &'a ast::SourceExpr<'_>) -> Option<(bool, &'a str)
     }
 }
 
+fn set_condition_false(annotations: &mut [(ast::SourceAnnotation<'_>, Span)]) {
+    for (annotation, span) in annotations {
+        if annotation.name == "if" {
+            if annotation.args.is_empty() {
+                annotation.args =
+                    Box::new([(ast::Expr::Constant(ast::Constant::Bool(false)), *span)]);
+            } else {
+                for (expr, _) in &mut annotation.args {
+                    *expr = ast::Expr::Constant(ast::Constant::Bool(false));
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use redscript_community_ast::SourceMap;
@@ -214,21 +229,6 @@ mod tests {
                 annotation.0.args[0].0,
                 ast::Expr::Constant(ast::Constant::Bool(false))
             ));
-        }
-    }
-}
-
-fn set_condition_false(annotations: &mut [(ast::SourceAnnotation<'_>, Span)]) {
-    for (annotation, span) in annotations {
-        if annotation.name == "if" {
-            if annotation.args.is_empty() {
-                annotation.args =
-                    Box::new([(ast::Expr::Constant(ast::Constant::Bool(false)), *span)]);
-            } else {
-                for (expr, _) in &mut annotation.args {
-                    *expr = ast::Expr::Constant(ast::Constant::Bool(false));
-                }
-            }
         }
     }
 }

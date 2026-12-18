@@ -2,7 +2,7 @@ use redscript_community_ast::SourceMap;
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::{DiagnosticReporter, TypeInterner};
-use redscript_io::{Class, ClassFlags, IndexedDefinition, Property, ScriptBundle, Visibility};
+use redscript_io::{IndexedDefinition, Property, ScriptBundle};
 use redscript_redmod_adapter::{
     CapabilityError, Error, parse_file, parse_file_with_metadata, process_sources,
 };

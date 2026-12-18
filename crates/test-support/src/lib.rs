@@ -1,11 +1,10 @@
 //! Internal, opt-in official compiler probes. Evidence is retained even on failure.
 #[cfg(test)]
 mod tests;
-use std::env;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::{env, fs};
 
 use byte::BytesExt as _;
 use redscript_io::{BundleReader, Definition, FunctionBody, Instr};

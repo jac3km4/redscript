@@ -68,8 +68,8 @@ fn continue_terminates_pattern_cases_in_loops() {
     }
 }
 
-fn condition_leaves<'a, 'ctx>(
-    expr: &'a redscript_compiler_frontend::ir::Expr<'ctx>,
+fn condition_leaves<'ctx>(
+    expr: &redscript_compiler_frontend::ir::Expr<'ctx>,
     symbols: &Symbols<'ctx>,
 ) -> Vec<(
     redscript_community_ast::Span,

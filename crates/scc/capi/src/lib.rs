@@ -13,11 +13,10 @@
 
 use std::ffi::{CStr, c_char};
 use std::marker::PhantomData;
-use std::path::{Path, PathBuf};
-use std::ptr;
-
 #[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use std::ptr;
 
 use mimalloc::MiMalloc;
 use scc_core::{SccOutput, SccSettings, SourceRef, SourceRefType};
@@ -90,6 +89,10 @@ pub unsafe extern "C" fn scc_settings_add_script_path(
 
 /// Borrows settings exclusively to disable error popups; ownership stays with the caller.
 /// A NULL `settings` pointer is ignored.
+///
+/// # Safety
+/// If `settings` is non-null, it must point to a live `SccSettings` and be exclusively
+/// accessible for the duration of the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_settings_disable_error_popup(settings: *mut SccSettings) {
     if let Some(settings) = unsafe { settings.as_mut() } {
@@ -143,6 +146,10 @@ pub unsafe extern "C" fn scc_settings_register_mixed_ref_type(
 /// C callers must pass an owned, non-null handle from [`scc_settings_new`] exactly once
 /// and must not access it afterward. The returned result is owned by the caller and must
 /// be released exactly once with [`scc_free_result`].
+///
+/// # Safety
+/// `settings` must be a live pointer returned by [`scc_settings_new`] and not used again
+/// after this call. NULL is accepted as an error result.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_compile(settings: *mut SccSettings) -> *mut SccResult {
     let settings = if settings.is_null() {
@@ -160,7 +167,11 @@ pub unsafe extern "C" fn scc_compile(settings: *mut SccSettings) -> *mut SccResu
 /// Consumes and frees an owned result returned by [`scc_compile`].
 /// C callers must pass a live, non-null result exactly once; NULL is a safe no-op.
 /// All outputs, source references, and string views borrowed from it become invalid and
-/// must not be accessed afterward.
+/// must not be accessed afterward. NULL is a safe no-op.
+///
+/// # Safety
+/// Any non-null `result` must be a live result returned by [`scc_compile`] and not freed
+/// before this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_free_result(result: *mut SccResult) {
     if !result.is_null() {
@@ -170,6 +181,9 @@ pub unsafe extern "C" fn scc_free_result(result: *mut SccResult) {
 
 /// Borrows the successful output, or returns NULL on failure or a NULL result.
 /// The output must not be modified or freed separately and is valid until [`scc_free_result`].
+///
+/// # Safety
+/// A non-null `output` must point to a live result for the duration of the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_get_success(output: *mut SccResult) -> *mut SccOutput {
     if output.is_null() {
@@ -221,6 +235,9 @@ pub unsafe extern "C" fn scc_copy_error(
 /// Borrows the source reference at `i`, or returns NULL when `output` is NULL or `i` is out
 /// of bounds. The reference must not be modified or freed and is valid until
 /// [`scc_free_result`].
+///
+/// # Safety
+/// A non-null `output` must point to a live output borrowed from a result.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_output_get_source_ref(
     output: *mut SccOutput,
@@ -233,6 +250,9 @@ pub unsafe extern "C" fn scc_output_get_source_ref(
 }
 
 /// Returns the source reference count for a live, borrowed output, or zero for NULL.
+///
+/// # Safety
+/// A non-null `output` must point to a live output borrowed from a result.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_output_source_ref_count(output: *mut SccOutput) -> usize {
     unsafe { output.as_ref() }.map_or(0, |output| output.refs().len())
@@ -240,6 +260,10 @@ pub unsafe extern "C" fn scc_output_source_ref_count(output: *mut SccOutput) -> 
 
 /// Returns the entity type. `link` must be a live reference borrowed from `output`;
 /// NULL pointers return `Undefined`.
+///
+/// # Safety
+/// Non-null pointers must point to live output and source-reference values from the same
+/// owning result.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_source_ref_type(
     _output: *mut SccOutput,
@@ -250,6 +274,10 @@ pub unsafe extern "C" fn scc_source_ref_type(
 
 /// Reports whether the entity is native. Both arguments must be live borrows from the same
 /// result; NULL pointers return false.
+///
+/// # Safety
+/// Non-null pointers must point to live output and source-reference values from the same
+/// owning result.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_source_ref_is_native(
     _output: *mut SccOutput,
@@ -261,6 +289,10 @@ pub unsafe extern "C" fn scc_source_ref_is_native(
 /// Borrows the entity name as UTF-8 bytes without a null terminator.
 /// `link` must belong to `output`; the view must not be modified or freed and is valid only
 /// until the owning result is passed to [`scc_free_result`]. NULL pointers return an empty view.
+///
+/// # Safety
+/// Non-null pointers must point to live output and source-reference values from the same
+/// owning result.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_source_ref_name(
     output: *mut SccOutput,
@@ -275,6 +307,10 @@ pub unsafe extern "C" fn scc_source_ref_name(
 /// Borrows the parent name as UTF-8 bytes without a null terminator.
 /// `link` must belong to `output`; the view must not be modified or freed and is valid only
 /// until the owning result is passed to [`scc_free_result`]. NULL pointers return an empty view.
+///
+/// # Safety
+/// Non-null pointers must point to live output and source-reference values from the same
+/// owning result.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_source_ref_parent_name(
     output: *mut SccOutput,
@@ -289,6 +325,10 @@ pub unsafe extern "C" fn scc_source_ref_parent_name(
 /// Borrows the source path as UTF-8 bytes without a null terminator.
 /// `link` must belong to `output`; the view must not be modified or freed and is valid only
 /// until the owning result is passed to [`scc_free_result`]. NULL pointers return an empty view.
+///
+/// # Safety
+/// Non-null pointers must point to live output and source-reference values from the same
+/// owning result.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_source_ref_path(
     output: *mut SccOutput,
@@ -306,6 +346,10 @@ pub unsafe extern "C" fn scc_source_ref_path(
 
 /// Returns the source line. `link` must be a live reference borrowed from `output`;
 /// NULL pointers return zero.
+///
+/// # Safety
+/// Non-null pointers must point to live output and source-reference values from the same
+/// owning result.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_source_ref_line(
     output: *mut SccOutput,
