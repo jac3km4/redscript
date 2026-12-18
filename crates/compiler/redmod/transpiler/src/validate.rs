@@ -232,8 +232,6 @@ fn final_success(line: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
-
     use super::final_success;
 
     #[cfg(windows)]
@@ -252,6 +250,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn root_executable_without_parent_is_rejected() {
+        use std::path::{Path, PathBuf};
+
         let validator = super::OfficialValidator {
             executable: PathBuf::from("/"),
             timeout: std::time::Duration::from_secs(1),

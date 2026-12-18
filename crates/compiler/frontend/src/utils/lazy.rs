@@ -276,14 +276,15 @@ mod tests {
 
     use super::*;
 
-    type BoxedLazy = Rc<RefCell<Option<Rc<Lazy<u32, Box<dyn Fn(()) -> u32>>>>>>;
+    type LazyFn = Rc<Lazy<u32, Box<dyn Fn(()) -> u32>>>;
+    type BoxedLazy = Rc<RefCell<Option<LazyFn>>>;
 
     #[test]
     fn try_get_during_evaluation_returns_none() {
         let holder: BoxedLazy = Rc::new(RefCell::new(None));
         let saw_none = Rc::new(RefCell::new(false));
 
-        let lazy: Rc<Lazy<u32, Box<dyn Fn(()) -> u32>>> = Rc::new(Lazy::new(Box::new({
+        let lazy: LazyFn = Rc::new(Lazy::new(Box::new({
             let holder = Rc::clone(&holder);
             let saw_none = Rc::clone(&saw_none);
             move |_: ()| {
