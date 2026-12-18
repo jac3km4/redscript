@@ -16,6 +16,9 @@ use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::ptr;
 
+#[cfg(unix)]
+use std::os::unix::ffi::OsStrExt;
+
 use mimalloc::MiMalloc;
 use scc_core::{SccOutput, SccSettings, SourceRef, SourceRefType};
 
@@ -28,49 +31,70 @@ static GLOBAL: MiMalloc = MiMalloc;
 /// # Safety
 /// The caller must ensure that `r6_dir` is a valid null-terminated UTF-8 string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn scc_settings_new(r6_dir: *const c_char) -> Box<SccSettings> {
+pub unsafe extern "C" fn scc_settings_new(r6_dir: *const c_char) -> *mut SccSettings {
     let r6_dir = unsafe { c_path(r6_dir) };
     let root_dir = r6_dir.parent().map(Path::to_owned).unwrap_or(r6_dir);
-    Box::new(SccSettings::new(root_dir))
+    Box::into_raw(Box::new(SccSettings::new(root_dir)))
 }
 
 /// # Safety
 /// The caller must ensure that `settings` is a valid pointer to a `SccSettings` struct and
-/// `path` is a valid null-terminated UTF-8 string.
+/// `path` is a valid null-terminated UTF-8 string. NULL arguments are ignored.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_settings_set_custom_cache_file(
-    settings: &mut SccSettings,
+    settings: *mut SccSettings,
     path: *const c_char,
 ) {
+    let Some(settings) = (unsafe { settings.as_mut() }) else {
+        return;
+    };
+    if path.is_null() {
+        return;
+    }
     settings.set_custom_cache_file(unsafe { c_path(path) });
 }
 
 /// # Safety
 /// The caller must ensure that `settings` is a valid pointer to a `SccSettings` struct and
-/// `path` is a valid null-terminated UTF-8 string.
+/// `path` is a valid null-terminated UTF-8 string. NULL arguments are ignored.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_settings_set_output_cache_file(
-    settings: &mut SccSettings,
+    settings: *mut SccSettings,
     path: *const c_char,
 ) {
+    let Some(settings) = (unsafe { settings.as_mut() }) else {
+        return;
+    };
+    if path.is_null() {
+        return;
+    }
     settings.set_output_cache_file(unsafe { c_path(path) });
 }
 
 /// # Safety
 /// The caller must ensure that `settings` is a valid pointer to a `SccSettings` struct and
-/// `path` is a valid null-terminated UTF-8 string.
+/// `path` is a valid null-terminated UTF-8 string. NULL arguments are ignored.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_settings_add_script_path(
-    settings: &mut SccSettings,
+    settings: *mut SccSettings,
     path: *const c_char,
 ) {
+    let Some(settings) = (unsafe { settings.as_mut() }) else {
+        return;
+    };
+    if path.is_null() {
+        return;
+    }
     settings.add_script_path(unsafe { c_path(path) });
 }
 
 /// Borrows settings exclusively to disable error popups; ownership stays with the caller.
+/// A NULL `settings` pointer is ignored.
 #[unsafe(no_mangle)]
-pub extern "C" fn scc_settings_disable_error_popup(settings: &mut SccSettings) {
-    settings.set_show_error_report(false);
+pub unsafe extern "C" fn scc_settings_disable_error_popup(settings: *mut SccSettings) {
+    if let Some(settings) = unsafe { settings.as_mut() } {
+        settings.set_show_error_report(false);
+    }
 }
 
 /// # Safety
@@ -79,14 +103,18 @@ pub extern "C" fn scc_settings_disable_error_popup(settings: &mut SccSettings) {
 /// A name that is not valid UTF-8 is logged and ignored rather than aborting the host.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_settings_register_never_ref_type(
-    settings: &mut SccSettings,
+    settings: *mut SccSettings,
     name: *const c_char,
 ) {
-    unsafe {
-        with_c_str(name, |name| match name {
-            Ok(name) => settings.register_never_ref_type(name.to_owned()),
-            Err(err) => eprintln!("scc: ignoring @neverRef type with invalid name: {err}"),
-        });
+    let Some(settings) = (unsafe { settings.as_mut() }) else {
+        return;
+    };
+    if name.is_null() {
+        return;
+    }
+    match unsafe { CStr::from_ptr(name) }.to_str() {
+        Ok(name) => settings.register_never_ref_type(name.to_owned()),
+        Err(err) => eprintln!("scc: ignoring @neverRef type with invalid name: {err}"),
     }
 }
 
@@ -96,14 +124,18 @@ pub unsafe extern "C" fn scc_settings_register_never_ref_type(
 /// A name that is not valid UTF-8 is logged and ignored rather than aborting the host.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_settings_register_mixed_ref_type(
-    settings: &mut SccSettings,
+    settings: *mut SccSettings,
     name: *const c_char,
 ) {
-    unsafe {
-        with_c_str(name, |name| match name {
-            Ok(name) => settings.register_mixed_ref_type(name.to_owned()),
-            Err(err) => eprintln!("scc: ignoring @mixedRef type with invalid name: {err}"),
-        });
+    let Some(settings) = (unsafe { settings.as_mut() }) else {
+        return;
+    };
+    if name.is_null() {
+        return;
+    }
+    match unsafe { CStr::from_ptr(name) }.to_str() {
+        Ok(name) => settings.register_mixed_ref_type(name.to_owned()),
+        Err(err) => eprintln!("scc: ignoring @mixedRef type with invalid name: {err}"),
     }
 }
 
@@ -112,27 +144,40 @@ pub unsafe extern "C" fn scc_settings_register_mixed_ref_type(
 /// and must not access it afterward. The returned result is owned by the caller and must
 /// be released exactly once with [`scc_free_result`].
 #[unsafe(no_mangle)]
-pub extern "C" fn scc_compile(settings: Box<SccSettings>) -> Box<SccResult> {
-    let res = match scc_core::compile(&settings) {
-        Ok(output) => SccResult::Success(Box::new(output)),
-        Err(err) => SccResult::Error(err),
+pub unsafe extern "C" fn scc_compile(settings: *mut SccSettings) -> *mut SccResult {
+    let settings = if settings.is_null() {
+        SccResult::Error(anyhow::anyhow!("settings pointer must not be null"))
+    } else {
+        let settings = unsafe { Box::from_raw(settings) };
+        match scc_core::compile(&settings) {
+            Ok(output) => SccResult::Success(Box::new(output)),
+            Err(err) => SccResult::Error(err),
+        }
     };
-    Box::new(res)
+    Box::into_raw(Box::new(settings))
 }
 
 /// Consumes and frees an owned result returned by [`scc_compile`].
-/// C callers must pass a live, non-null result exactly once. All outputs, source references,
-/// and string views borrowed from it become invalid and must not be accessed afterward.
+/// C callers must pass a live, non-null result exactly once; NULL is a safe no-op.
+/// All outputs, source references, and string views borrowed from it become invalid and
+/// must not be accessed afterward.
 #[unsafe(no_mangle)]
-pub extern "C" fn scc_free_result(_: Box<SccResult>) {}
+pub unsafe extern "C" fn scc_free_result(result: *mut SccResult) {
+    if !result.is_null() {
+        drop(unsafe { Box::from_raw(result) });
+    }
+}
 
-/// Borrows the successful output, or returns `None` (NULL in C) on failure.
+/// Borrows the successful output, or returns NULL on failure or a NULL result.
 /// The output must not be modified or freed separately and is valid until [`scc_free_result`].
 #[unsafe(no_mangle)]
-pub extern "C" fn scc_get_success(output: &SccResult) -> Option<&SccOutput> {
-    match output {
-        SccResult::Success(success) => Some(success),
-        SccResult::Error(_) => None,
+pub unsafe extern "C" fn scc_get_success(output: *mut SccResult) -> *mut SccOutput {
+    if output.is_null() {
+        return ptr::null_mut();
+    }
+    match unsafe { &mut *output } {
+        SccResult::Success(success) => ptr::from_mut(success.as_mut()),
+        SccResult::Error(_) => ptr::null_mut(),
     }
 }
 
@@ -142,21 +187,22 @@ pub extern "C" fn scc_get_success(output: &SccResult) -> Option<&SccOutput> {
 /// Returns the number of bytes copied excluding the null terminator.
 /// On error, a nonempty buffer is null-terminated and the message is truncated to fit,
 /// always ending on a UTF-8 character boundary so the copied bytes stay valid UTF-8.
-/// Returns zero without touching the buffer on success or when `buffer_size` is zero.
+/// Returns zero without touching the buffer on success, on a NULL result or buffer,
+/// or when `buffer_size` is zero.
 ///
 /// # Safety
-/// If `buffer_size` is nonzero, `buffer` must be writable for at least `buffer_size` bytes.
-/// If `buffer_size` is zero, `buffer` may be null.
+/// If `buffer_size` is nonzero and `buffer` is non-null, `buffer` must be writable for at
+/// least `buffer_size` bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_copy_error(
-    output: &SccResult,
+    output: *mut SccResult,
     buffer: *mut c_char,
     buffer_size: usize,
 ) -> usize {
-    if buffer_size == 0 {
+    if output.is_null() || buffer.is_null() || buffer_size == 0 {
         return 0;
     }
-    match output {
+    match unsafe { &*output } {
         SccResult::Success(_) => 0,
         SccResult::Error(error) => {
             let error = format!("{error:#}");
@@ -172,61 +218,85 @@ pub unsafe extern "C" fn scc_copy_error(
     }
 }
 
-/// Borrows the source reference at `i`, or returns NULL when `i` is out of bounds.
-/// The reference must not be modified or freed and is valid until [`scc_free_result`].
+/// Borrows the source reference at `i`, or returns NULL when `output` is NULL or `i` is out
+/// of bounds. The reference must not be modified or freed and is valid until
+/// [`scc_free_result`].
 #[unsafe(no_mangle)]
-pub extern "C" fn scc_output_get_source_ref(output: &SccOutput, i: usize) -> *const SourceRef {
+pub unsafe extern "C" fn scc_output_get_source_ref(
+    output: *mut SccOutput,
+    i: usize,
+) -> *const SourceRef {
+    let Some(output) = (unsafe { output.as_ref() }) else {
+        return ptr::null();
+    };
     output.refs().get(i).map_or(ptr::null(), ptr::from_ref)
 }
 
-/// Returns the source reference count for a live, borrowed output.
+/// Returns the source reference count for a live, borrowed output, or zero for NULL.
 #[unsafe(no_mangle)]
-pub extern "C" fn scc_output_source_ref_count(output: &SccOutput) -> usize {
-    output.refs().len()
+pub unsafe extern "C" fn scc_output_source_ref_count(output: *mut SccOutput) -> usize {
+    unsafe { output.as_ref() }.map_or(0, |output| output.refs().len())
 }
 
-/// Returns the entity type. `link` must be a live reference borrowed from `output`.
+/// Returns the entity type. `link` must be a live reference borrowed from `output`;
+/// NULL pointers return `Undefined`.
 #[unsafe(no_mangle)]
-pub extern "C" fn scc_source_ref_type(_output: &SccOutput, link: &SourceRef) -> SourceRefType {
-    link.type_()
+pub unsafe extern "C" fn scc_source_ref_type(
+    _output: *mut SccOutput,
+    link: *mut SourceRef,
+) -> SourceRefType {
+    unsafe { link.as_ref() }.map_or(SourceRefType::Undefined, SourceRef::type_)
 }
 
-/// Reports whether the entity is native. Both arguments must be live borrows from the same result.
+/// Reports whether the entity is native. Both arguments must be live borrows from the same
+/// result; NULL pointers return false.
 #[unsafe(no_mangle)]
-pub extern "C" fn scc_source_ref_is_native(_output: &SccOutput, _link: &SourceRef) -> bool {
-    true
+pub unsafe extern "C" fn scc_source_ref_is_native(
+    _output: *mut SccOutput,
+    link: *mut SourceRef,
+) -> bool {
+    !link.is_null()
 }
 
 /// Borrows the entity name as UTF-8 bytes without a null terminator.
 /// `link` must belong to `output`; the view must not be modified or freed and is valid only
-/// until the owning result is passed to [`scc_free_result`].
+/// until the owning result is passed to [`scc_free_result`]. NULL pointers return an empty view.
 #[unsafe(no_mangle)]
-pub extern "C" fn scc_source_ref_name<'a>(
-    output: &'a SccOutput,
-    link: &'a SourceRef,
-) -> StrWithLen<'a> {
+pub unsafe extern "C" fn scc_source_ref_name(
+    output: *mut SccOutput,
+    link: *mut SourceRef,
+) -> StrWithLen<'static> {
+    let (Some(output), Some(link)) = (unsafe { output.as_ref() }, unsafe { link.as_ref() }) else {
+        return StrWithLen::default();
+    };
     output.name(link).unwrap_or_default().into()
 }
 
 /// Borrows the parent name as UTF-8 bytes without a null terminator.
 /// `link` must belong to `output`; the view must not be modified or freed and is valid only
-/// until the owning result is passed to [`scc_free_result`].
+/// until the owning result is passed to [`scc_free_result`]. NULL pointers return an empty view.
 #[unsafe(no_mangle)]
-pub extern "C" fn scc_source_ref_parent_name<'a>(
-    output: &'a SccOutput,
-    link: &SourceRef,
-) -> StrWithLen<'a> {
+pub unsafe extern "C" fn scc_source_ref_parent_name(
+    output: *mut SccOutput,
+    link: *mut SourceRef,
+) -> StrWithLen<'static> {
+    let (Some(output), Some(link)) = (unsafe { output.as_ref() }, unsafe { link.as_ref() }) else {
+        return StrWithLen::default();
+    };
     output.parent_name(link).unwrap_or_default().into()
 }
 
 /// Borrows the source path as UTF-8 bytes without a null terminator.
 /// `link` must belong to `output`; the view must not be modified or freed and is valid only
-/// until the owning result is passed to [`scc_free_result`].
+/// until the owning result is passed to [`scc_free_result`]. NULL pointers return an empty view.
 #[unsafe(no_mangle)]
-pub extern "C" fn scc_source_ref_path<'a>(
-    output: &'a SccOutput,
-    link: &SourceRef,
-) -> StrWithLen<'a> {
+pub unsafe extern "C" fn scc_source_ref_path(
+    output: *mut SccOutput,
+    link: *mut SourceRef,
+) -> StrWithLen<'static> {
+    let (Some(output), Some(link)) = (unsafe { output.as_ref() }, unsafe { link.as_ref() }) else {
+        return StrWithLen::default();
+    };
     output
         .path(link)
         .and_then(|path| path.to_str())
@@ -234,30 +304,32 @@ pub extern "C" fn scc_source_ref_path<'a>(
         .into()
 }
 
-/// Returns the source line. `link` must be a live reference borrowed from `output`.
+/// Returns the source line. `link` must be a live reference borrowed from `output`;
+/// NULL pointers return zero.
 #[unsafe(no_mangle)]
-pub extern "C" fn scc_source_ref_line(output: &SccOutput, link: &SourceRef) -> usize {
+pub unsafe extern "C" fn scc_source_ref_line(
+    output: *mut SccOutput,
+    link: *mut SourceRef,
+) -> usize {
+    let (Some(output), Some(link)) = (unsafe { output.as_ref() }, unsafe { link.as_ref() }) else {
+        return 0;
+    };
     output.line(link).unwrap_or(0)
 }
 
-/// Borrows a null-terminated C string as UTF-8 and passes it to `f`.
-///
-/// The borrow cannot outlive the call: `f` receives a `&str` tied to the
-/// pointed-to string, so it must copy the value if it is to be retained.
-///
-/// # Safety
-/// `str` must point to a valid, non-null, null-terminated C string that stays
-/// valid and unmodified for the duration of the call.
-unsafe fn with_c_str<R>(
-    str: *const c_char,
-    f: impl FnOnce(Result<&str, std::str::Utf8Error>) -> R,
-) -> R {
-    f(unsafe { CStr::from_ptr(str) }.to_str())
-}
-
 unsafe fn c_path(r6_dir: *const c_char) -> PathBuf {
+    if r6_dir.is_null() {
+        return PathBuf::new();
+    }
     let cstr = unsafe { CStr::from_ptr(r6_dir) };
-    PathBuf::from(cstr.to_string_lossy().as_ref())
+    #[cfg(unix)]
+    {
+        PathBuf::from(std::ffi::OsStr::from_bytes(cstr.to_bytes()))
+    }
+    #[cfg(not(unix))]
+    {
+        PathBuf::from(cstr.to_string_lossy().as_ref())
+    }
 }
 
 /// An owned compilation result. C callers must release it with [`scc_free_result`].
@@ -307,16 +379,34 @@ mod tests {
 
     #[test]
     fn copy_error_accepts_null_zero_sized_buffer() {
-        let result = SccResult::Error(anyhow::anyhow!("test error"));
-        assert_eq!(unsafe { scc_copy_error(&result, ptr::null_mut(), 0) }, 0);
+        let mut result = SccResult::Error(anyhow::anyhow!("test error"));
+        assert_eq!(
+            unsafe { scc_copy_error(&mut result, ptr::null_mut(), 0) },
+            0
+        );
+    }
+
+    #[test]
+    fn copy_error_rejects_null_pointers() {
+        let mut result = SccResult::Error(anyhow::anyhow!("test error"));
+        let mut buffer = [0xffu8; 16];
+        assert_eq!(
+            unsafe { scc_copy_error(ptr::null_mut(), buffer.as_mut_ptr().cast(), buffer.len()) },
+            0
+        );
+        assert_eq!(
+            unsafe { scc_copy_error(&mut result, ptr::null_mut(), buffer.len()) },
+            0
+        );
+        assert_eq!(buffer, [0xff; 16]);
     }
 
     #[test]
     fn copy_error_leaves_zero_sized_buffer_untouched() {
-        let result = SccResult::Error(anyhow::anyhow!("test error"));
+        let mut result = SccResult::Error(anyhow::anyhow!("test error"));
         let mut buffer = [0xff];
         assert_eq!(
-            unsafe { scc_copy_error(&result, buffer.as_mut_ptr().cast(), 0) },
+            unsafe { scc_copy_error(&mut result, buffer.as_mut_ptr().cast(), 0) },
             0
         );
         assert_eq!(buffer, [0xff]);
@@ -324,10 +414,10 @@ mod tests {
 
     #[test]
     fn copy_error_terminates_one_byte_buffer() {
-        let result = SccResult::Error(anyhow::anyhow!("test error"));
+        let mut result = SccResult::Error(anyhow::anyhow!("test error"));
         let mut buffer = [0xff; 2];
         assert_eq!(
-            unsafe { scc_copy_error(&result, buffer.as_mut_ptr().cast(), 1) },
+            unsafe { scc_copy_error(&mut result, buffer.as_mut_ptr().cast(), 1) },
             0
         );
         assert_eq!(buffer, [0, 0xff]);
@@ -335,9 +425,10 @@ mod tests {
 
     #[test]
     fn copy_error_copies_message_and_terminator() {
-        let result = SccResult::Error(anyhow::anyhow!("test error"));
+        let mut result = SccResult::Error(anyhow::anyhow!("test error"));
         let mut buffer = [0xff; 12];
-        let copied = unsafe { scc_copy_error(&result, buffer.as_mut_ptr().cast(), buffer.len()) };
+        let copied =
+            unsafe { scc_copy_error(&mut result, buffer.as_mut_ptr().cast(), buffer.len()) };
         assert_eq!(copied, 10);
         assert_eq!(&buffer[..11], b"test error\0");
         assert_eq!(buffer[11], 0xff);
@@ -345,9 +436,9 @@ mod tests {
 
     #[test]
     fn copy_error_truncates_and_terminates_message() {
-        let result = SccResult::Error(anyhow::anyhow!("test error"));
+        let mut result = SccResult::Error(anyhow::anyhow!("test error"));
         let mut buffer = [0xff; 6];
-        let copied = unsafe { scc_copy_error(&result, buffer.as_mut_ptr().cast(), 5) };
+        let copied = unsafe { scc_copy_error(&mut result, buffer.as_mut_ptr().cast(), 5) };
         assert_eq!(copied, 4);
         assert_eq!(&buffer[..5], b"test\0");
         assert_eq!(buffer[5], 0xff);
@@ -363,9 +454,9 @@ mod tests {
             ("😀", 4, 0), // 4-byte char, room for 3 bytes
             ("aé", 2, 1), // fit 'a', back off the 'é'
         ] {
-            let result = SccResult::Error(anyhow::anyhow!(text));
+            let mut result = SccResult::Error(anyhow::anyhow!(text));
             let mut buffer = [0xffu8; 8];
-            let copied = unsafe { scc_copy_error(&result, buffer.as_mut_ptr().cast(), size) };
+            let copied = unsafe { scc_copy_error(&mut result, buffer.as_mut_ptr().cast(), size) };
             assert_eq!(copied, expected, "text {text:?}, size {size}");
             assert_eq!(buffer[copied], 0, "null terminator after {text:?}");
             std::str::from_utf8(&buffer[..copied]).unwrap();
@@ -385,25 +476,52 @@ mod tests {
     }
 
     #[test]
+    fn null_ffi_handles_are_handled_safely() {
+        unsafe {
+            scc_free_result(ptr::null_mut());
+            scc_settings_disable_error_popup(ptr::null_mut());
+            scc_settings_set_custom_cache_file(ptr::null_mut(), ptr::null());
+            scc_settings_set_output_cache_file(ptr::null_mut(), ptr::null());
+            scc_settings_add_script_path(ptr::null_mut(), ptr::null());
+            scc_settings_register_never_ref_type(ptr::null_mut(), ptr::null());
+            scc_settings_register_mixed_ref_type(ptr::null_mut(), ptr::null());
+            assert!(scc_get_success(ptr::null_mut()).is_null());
+            assert!(scc_output_get_source_ref(ptr::null_mut(), 0).is_null());
+            assert_eq!(scc_output_source_ref_count(ptr::null_mut()), 0);
+            assert_eq!(
+                scc_source_ref_type(ptr::null_mut(), ptr::null_mut()) as u8,
+                SourceRefType::Undefined as u8
+            );
+            assert!(!scc_source_ref_is_native(ptr::null_mut(), ptr::null_mut()));
+            assert!(scc_source_ref_name(ptr::null_mut(), ptr::null_mut()).len == 0);
+            assert!(scc_source_ref_parent_name(ptr::null_mut(), ptr::null_mut()).len == 0);
+            assert!(scc_source_ref_path(ptr::null_mut(), ptr::null_mut()).len == 0);
+            assert_eq!(scc_source_ref_line(ptr::null_mut(), ptr::null_mut()), 0);
+        }
+    }
+
+    #[test]
     fn source_ref_lookup_is_bounds_checked() {
         let sources = SourceMap::new();
         let file = sources.push_back("test.reds", "");
         let ref_ = SourceRef::Function("f".to_owned(), Span::new(0, 0, file));
-        let output = SccOutput::new(sources, TypeInterner::default(), vec![ref_]);
+        let mut output = SccOutput::new(sources, TypeInterner::default(), vec![ref_]);
         let first = ptr::from_ref(&output.refs()[0]);
-        assert_eq!(scc_output_get_source_ref(&output, 0), first);
-        assert!(scc_output_get_source_ref(&output, 1).is_null());
-        assert!(scc_output_get_source_ref(&output, usize::MAX).is_null());
+        unsafe {
+            assert_eq!(scc_output_get_source_ref(&mut output, 0), first);
+            assert!(scc_output_get_source_ref(&mut output, 1).is_null());
+            assert!(scc_output_get_source_ref(&mut output, usize::MAX).is_null());
+        }
     }
 
     #[test]
     fn copy_error_preserves_chain_after_result_is_freed() {
-        let result = Box::new(SccResult::Error(
+        let result = Box::into_raw(Box::new(SccResult::Error(
             anyhow::anyhow!("underlying I/O failure").context("cache context"),
-        ));
+        )));
         let mut buffer = [0xff; 128];
-        let copied = unsafe { scc_copy_error(&result, buffer.as_mut_ptr().cast(), buffer.len()) };
-        scc_free_result(result);
+        let copied = unsafe { scc_copy_error(result, buffer.as_mut_ptr().cast(), buffer.len()) };
+        unsafe { scc_free_result(result) };
         assert_eq!(&buffer[..copied], b"cache context: underlying I/O failure");
         assert_eq!(buffer[copied], 0);
     }

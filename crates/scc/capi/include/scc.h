@@ -12,11 +12,13 @@
 /**
  * Ownership contract for all API functions:
  *
- * - All handle arguments must be non-NULL and live. Settings mutations require
- *   exclusive access. Input strings must be valid NUL-terminated strings; they
- *   are copied during the call and remain owned by the caller. Unless a function
- *   documents otherwise, they must also be valid UTF-8: the type_name setters
- *   ignore non-UTF-8 input, and path inputs replace invalid UTF-8 sequences.
+ * - Non-NULL handle arguments must be live. NULL handles are handled safely as
+ *   documented per function (no-ops, NULL returns, zero counts, or empty views).
+ *   Settings mutations require exclusive access. Input strings must be valid
+ *   NUL-terminated strings; they are copied during the call and remain owned by
+ *   the caller. Unless a function documents otherwise, they must also be valid
+ *   UTF-8: the type_name setters ignore non-UTF-8 input, and path inputs preserve
+ *   their platform bytes on Unix and replace invalid UTF-8 sequences elsewhere.
  * - settings_new returns owned settings. Setters only borrow them. compile
  *   consumes and frees settings on both success and failure: never reuse or free
  *   the settings pointer after calling compile.
@@ -152,15 +154,16 @@ typedef struct SccApi {
    */
   scc_compile *compile;
   /**
-   * Consumes and frees a non-NULL result returned by compile, exactly once.
-   * Invalidates all outputs, source references, and string views borrowed from
-   * that result. None may be used afterward.
+   * Consumes and frees a result returned by compile, exactly once. Passing NULL
+   * is a safe no-op. Invalidates all outputs, source references, and string
+   * views borrowed from that result. None may be used afterward.
    */
   scc_free_result *free_result;
   /**
-   * Returns a borrowed output for a successful compilation and NULL otherwise.
-   * The output is read-only, must not be freed separately, and remains valid
-   * only until the owning result is passed to free_result.
+   * Returns a borrowed output for a successful compilation and NULL otherwise
+   * (including when result is NULL). The output is read-only, must not be freed
+   * separately, and remains valid only until the owning result is passed to
+   * free_result.
    */
   scc_get_success *get_success;
   /**
@@ -168,10 +171,10 @@ typedef struct SccApi {
    * bytes copied, excluding the null terminator. On error, a nonempty buffer is
    * null-terminated and the message is truncated to fit, always ending on a
    * UTF-8 character boundary so the copied bytes stay valid UTF-8. Returns zero
-   * without touching the buffer on success or when buffer_size is zero. The
-   * buffer may be NULL when buffer_size is zero; otherwise it must be writable
-   * for at least buffer_size bytes. The result is only borrowed; copied bytes
-   * belong to the caller and remain valid after free_result.
+   * without touching the buffer on success, when result or buffer is NULL, or
+   * when buffer_size is zero. Otherwise buffer must be writable for at least
+   * buffer_size bytes. The result is only borrowed; copied bytes belong to the
+   * caller and remain valid after free_result.
    */
   scc_copy_error *copy_error;
   /**
@@ -217,7 +220,7 @@ typedef struct SccApi {
 
 #if defined(_WIN32) && !defined(BINDING_TEST)
 
-inline SccApi scc_load_api(HMODULE module) {
+static inline SccApi scc_load_api(HMODULE module) {
   SccApi api = {
       (scc_settings_new *)GetProcAddress(module, "scc_settings_new"),
       (scc_settings_set_custom_cache_file *)GetProcAddress(

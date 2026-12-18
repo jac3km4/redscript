@@ -18,7 +18,6 @@ pub(crate) const BACKUP_FILE_EXT: &str = "redscripts.bk";
 pub(crate) const TIMESTAMP_FILE_EXT: &str = "redscripts.ts";
 
 #[derive(Debug)]
-#[repr(C)]
 pub struct SccSettings {
     root_dir: PathBuf,
     custom_cache_file: Option<PathBuf>,
