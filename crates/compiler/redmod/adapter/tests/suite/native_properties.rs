@@ -8,7 +8,7 @@ use redscript_redmod_adapter::{CapabilityError, Error, parse_file_with_metadata,
 use crate::support;
 
 fn compile(source: &str) -> ScriptBundle<'static> {
-    support::compile(source, "properties.script", &[], support::empty_bundle())
+    support::compile_bundle(source, "properties.script")
 }
 
 #[test]

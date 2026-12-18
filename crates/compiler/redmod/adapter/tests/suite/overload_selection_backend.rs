@@ -4,7 +4,7 @@ use support::function;
 use crate::support;
 
 fn compile(source: &str) -> ScriptBundle<'static> {
-    support::compile(source, "selection.script", &[], support::empty_bundle())
+    support::compile_bundle(source, "selection.script")
 }
 
 fn calls(bundle: &ScriptBundle<'_>, name: &str) -> Vec<String> {

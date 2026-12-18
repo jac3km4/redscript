@@ -3,9 +3,9 @@ use redscript_community_ast::SourceMap;
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::{DiagnosticReporter, TypeInterner};
-use redscript_io::{FieldFlags, Function, IndexedDefinition, Instr, LocalFlags, ScriptBundle};
+use redscript_io::{FieldFlags, IndexedDefinition, Instr, LocalFlags, ScriptBundle};
 
-use crate::support;
+use crate::support::{self, function};
 
 fn compile(source: &str) -> ScriptBundle<'static> {
     support::compile(
@@ -21,30 +21,6 @@ fn compile(source: &str) -> ScriptBundle<'static> {
         )],
         support::empty_bundle(),
     )
-}
-
-fn function<'a>(bundle: &'a ScriptBundle<'_>, name: &str) -> &'a Function<'a> {
-    bundle
-        .indexed_definitions()
-        .find_map(|def| match def {
-            IndexedDefinition::Function(_, function) if &*bundle[function.name()] == name => {
-                Some(function)
-            }
-            _ => None,
-        })
-        .unwrap_or_else(|| {
-            panic!(
-                "missing {name}; available: {:?}",
-                bundle
-                    .indexed_definitions()
-                    .filter_map(|def| match def {
-                        IndexedDefinition::Function(_, function) =>
-                            Some(bundle[function.name()].to_string()),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>()
-            )
-        })
 }
 
 fn call_position(bundle: &ScriptBundle<'_>, code: &[(u32, Instr)], name: &str) -> usize {

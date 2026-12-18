@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use redscript_community_ast::SourceMap;
+use redscript_community_ast::{FileId, SourceMap, SourceModule};
 use redscript_compiler_api::{SourceMapExt, TypeFlagRegistry};
 use redscript_compiler_backend::CompilationInputs;
 use redscript_compiler_frontend::{
@@ -20,6 +20,29 @@ fn sources(dependencies: &[(&str, &str)]) -> SourceMap {
     sources
 }
 
+pub fn parse_dependencies<'a>(sources: &'a SourceMap, file: FileId) -> Vec<SourceModule<'a>> {
+    sources
+        .files()
+        .filter(|(id, _)| *id != file)
+        .map(|(id, file)| {
+            let (module, errors) = redscript_community_parser::parse_module(file.source(), id);
+            assert!(errors.is_empty(), "{errors:?}");
+            module.unwrap()
+        })
+        .collect()
+}
+
+pub fn compile_bundle(source: &str, path: &str) -> ScriptBundle<'static> {
+    compile(source, path, &[], empty_bundle())
+}
+
+pub fn compile_bytes(source: &str, path: &str) -> Vec<u8> {
+    compile_bundle(source, path)
+        .into_writeable()
+        .to_bytes()
+        .unwrap()
+}
+
 pub fn analyze<R>(
     source: &str,
     path: &str,
@@ -36,15 +59,7 @@ pub fn analyze<R>(
     let file = sources.push_back(path, source);
     let (parsed, errors) = parse_file_with_metadata(source, file);
     assert!(errors.is_empty(), "{errors:?}");
-    let dependencies = sources
-        .files()
-        .filter(|(id, _)| *id != file)
-        .map(|(id, file)| {
-            let (module, errors) = redscript_community_parser::parse_module(file.source(), id);
-            assert!(errors.is_empty(), "{errors:?}");
-            module.unwrap()
-        })
-        .collect::<Vec<_>>();
+    let dependencies = parse_dependencies(&sources, file);
     let interner = TypeInterner::default();
     let mut reporter = DiagnosticReporter::default();
     let (unit, symbols, errors) = process_sources(
@@ -75,15 +90,7 @@ pub fn compile(
     let file = sources.push_back(path, source);
     let (parsed, errors) = parse_file_with_metadata(source, file);
     assert!(errors.is_empty(), "{errors:?}");
-    let dependencies = sources
-        .files()
-        .filter(|(id, _)| *id != file)
-        .map(|(id, file)| {
-            let (module, errors) = redscript_community_parser::parse_module(file.source(), id);
-            assert!(errors.is_empty(), "{errors:?}");
-            module.unwrap()
-        })
-        .collect::<Vec<_>>();
+    let dependencies = parse_dependencies(&sources, file);
     let interner = TypeInterner::default();
     let (symbols, mappings) =
         CompilationInputs::load(&bundle, &interner, &TypeFlagRegistry::default())

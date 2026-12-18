@@ -56,10 +56,7 @@ fn compile(native: &[&str], dependency: &str, bundle: ScriptBundle<'_>) -> Scrip
 }
 
 fn empty_bundle() -> ScriptBundle<'static> {
-    let mut bundle = ScriptBundle::default();
-    let name = bundle.cnames_mut().add("IScriptable");
-    bundle.define(Class::new(name, Visibility::Public, ClassFlags::default()));
-    bundle
+    crate::support::empty_bundle()
 }
 
 fn properties(bundle: &ScriptBundle<'_>, owner: &str, name: &str) -> Vec<(String, String)> {

@@ -1,6 +1,7 @@
 //! Internal, opt-in official compiler probes. Evidence is retained even on failure.
 #[cfg(test)]
 mod tests;
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -9,6 +10,44 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use byte::BytesExt as _;
 use redscript_io::{BundleReader, Definition, FunctionBody, Instr};
 pub use redscript_redmod_transpiler::validate::OfficialValidator;
+
+/// Temporary directory removed on drop. Useful in test harnesses that create
+/// filesystem fixtures without keeping evidence around.
+pub struct TempDir(PathBuf);
+
+impl TempDir {
+    pub fn new(label: &str) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        assert!(
+            !label.is_empty()
+                && label
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')),
+            "temp directory label must contain only ASCII letters, digits, '-' or '_'"
+        );
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = env::temp_dir().join(format!(
+            "redscript-test-{label}-{}-{timestamp}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        drop(fs::remove_dir_all(&self.0));
+    }
+}
 
 pub struct OfficialCompiler {
     pub validator: OfficialValidator,
@@ -126,7 +165,13 @@ pub fn unique_directory(name: &str) -> PathBuf {
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')),
         "probe name must contain only ASCII letters, digits, '-' or '_'"
     );
-    let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/redmod-official");
+    let target = env::var_os("CARGO_TARGET_DIR")
+        .filter(|value| !value.is_empty())
+        .map_or_else(
+            || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"),
+            PathBuf::from,
+        );
+    let parent = target.join("redmod-official");
     fs::create_dir_all(&parent).unwrap();
     let parent = fs::canonicalize(parent).unwrap();
     let timestamp = SystemTime::now()

@@ -2,18 +2,12 @@ use redscript_io::{Instr, ScriptBundle, TypeKind};
 
 use crate::support;
 
-fn compile(source: &str) -> Vec<u8> {
-    support::compile(source, "arrays.script", &[], support::empty_bundle())
-        .into_writeable()
-        .to_bytes()
-        .unwrap()
-}
-
 #[test]
 fn grow_and_count_roundtrip_as_typed_array_opcodes() {
-    let bytes = compile(
+    let bytes = support::compile_bytes(
         "function GrowValues(out values: array<Int32>, amount: Int32) { values.Grow(amount); }
          function CountValues(const values: array<Int32>, needle: Int32): Int32 { return values.Count(needle); }",
+        "arrays.script",
     );
     let bundle = ScriptBundle::from_bytes(&bytes).unwrap();
     for (prefix, grow) in [("GrowValues;", true), ("CountValues;", false)] {

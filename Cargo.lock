@@ -1078,6 +1078,7 @@ dependencies = [
  "anyhow",
  "hashbrown 0.17.2",
  "leon",
+ "redscript-test-support",
  "serde",
  "toml",
 ]

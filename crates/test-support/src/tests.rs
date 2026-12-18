@@ -45,10 +45,12 @@ fn reserves_absolute_distinct_directories() {
     assert!(second.is_absolute() && second.is_dir());
     assert_ne!(first, second);
     assert_eq!(first.parent(), second.parent());
-    assert!(first.parent().unwrap().ends_with("target/redmod-official"));
+    assert!(first.parent().unwrap().ends_with("redmod-official"));
     rejects(|| {
         unique_directory("../escape");
     });
+    fs::remove_dir_all(&first).unwrap();
+    fs::remove_dir_all(&second).unwrap();
 }
 
 #[test]

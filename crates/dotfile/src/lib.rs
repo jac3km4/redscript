@@ -159,23 +159,17 @@ mod tests {
 
     #[test]
     fn load_or_default_handles_missing_and_invalid_files() {
-        let dir = env::temp_dir().join(format!(
-            "redscript-dotfile-test-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        assert_eq!(Dotfile::load_or_default(&dir).unwrap(), Dotfile::default());
+        let dir = redscript_test_support::TempDir::new("dotfile");
+        assert_eq!(
+            Dotfile::load_or_default(dir.path()).unwrap(),
+            Dotfile::default()
+        );
 
-        fs::write(dir.join(".redscript"), "format.indent = 4").unwrap();
-        let dotfile = Dotfile::load_or_default(&dir).unwrap();
+        fs::write(dir.path().join(".redscript"), "format.indent = 4").unwrap();
+        let dotfile = Dotfile::load_or_default(dir.path()).unwrap();
         assert_eq!(dotfile.format.indent, Some(4));
 
-        fs::write(dir.join(".redscript"), "format = [").unwrap();
-        assert!(Dotfile::load_or_default(&dir).is_err());
-        fs::remove_dir_all(&dir).unwrap();
+        fs::write(dir.path().join(".redscript"), "format = [").unwrap();
+        assert!(Dotfile::load_or_default(dir.path()).is_err());
     }
 }

@@ -13,9 +13,13 @@ REDmod compiler. Successful compilation is **not a runtime guarantee**.
   nonempty and are written byte-for-byte: one source uses `authored.script`;
   multiple sources use `authored-0.script`, `authored-1.script`, etc.
 - Each invocation has a 60-second timeout and a disposable working directory.
-  `unique_directory(name)` atomically reserves an absolute directory under the
-  workspace's `target/redmod-official`. Names allow ASCII letters, digits, `-`
-  and `_`. Sources, logs, outputs and side effects are always retained there.
+  `unique_directory(name)` atomically reserves an absolute directory under
+  `$CARGO_TARGET_DIR/redmod-official` (or the workspace's `target/redmod-official`
+  when unset or empty). Relative values resolve against the test process's
+  working directory. Names allow ASCII letters, digits, `-` and `_`. Sources, logs,
+  outputs and side effects are always retained there. `TempDir::new(label)`
+  provides a lightweight temporary directory removed on drop for non-evidence
+  fixtures.
 - `OfficialOutput` exposes `directory`, `stdout`, `stderr`, `bundle_bytes()` and
   `assert_version(version)`. Rejection requires a completed nonzero exit and the
   expected diagnostic; spawn, timeout and artifact errors are not rejections.

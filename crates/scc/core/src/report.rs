@@ -174,14 +174,8 @@ mod tests {
 
     #[test]
     fn failure_sorts_paths_and_deduplicated_hints_by_id() {
-        let root = std::env::temp_dir().join(format!(
-            "redscript-report-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        let dir = crate::test_support::TempDir::new("report");
+        let root = dir.path().to_path_buf();
         let settings = SccSettings::new(root.clone());
         std::fs::create_dir_all(settings.user_hints_dir()).unwrap();
         std::fs::write(

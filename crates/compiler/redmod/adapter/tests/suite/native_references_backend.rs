@@ -6,16 +6,9 @@ use support::{code_with_prefix as code, function_with_prefix as function};
 
 use crate::support;
 
-fn compile(source: &str) -> Vec<u8> {
-    support::compile(source, "references.script", &[], support::empty_bundle())
-        .into_writeable()
-        .to_bytes()
-        .unwrap()
-}
-
 #[test]
 fn native_reference_types_flags_and_dereferenced_writes_roundtrip() {
-    let bytes = compile(
+    let bytes = support::compile_bytes(
         r#"
         struct Value { var number: Int32; }
         class Object extends IScriptable { public var number: Int32; }
@@ -30,6 +23,7 @@ fn native_reference_types_flags_and_dereferenced_writes_roundtrip() {
         function Class(value: ref<Object>) -> Int32 { return value.number; }
         function Calls(object: Object) { var value: Int32; Write(value); Read("temporary"); Class(object); Class(NULL); }
     "#,
+        "references.script",
     );
     let bundle = ScriptBundle::from_bytes(&bytes).unwrap();
     let write = code(&bundle, "Write;");

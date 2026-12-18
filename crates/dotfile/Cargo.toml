@@ -11,5 +11,8 @@ toml = { workspace = true, features = ["parse", "serde"] }
 hashbrown = { workspace = true, features = ["serde"] }
 leon.workspace = true
 
+[dev-dependencies]
+redscript-test-support.workspace = true
+
 [lints]
 workspace = true
