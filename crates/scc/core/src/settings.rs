@@ -14,7 +14,6 @@ const SCRIPTS_DIR: &str = "scripts";
 const CONFIG_DIR: &str = "config";
 const USER_HINTS_DIR: &str = "redsUserHints";
 
-pub(crate) const CACHE_FILE_EXT: &str = "redscripts";
 pub(crate) const BACKUP_FILE_EXT: &str = "redscripts.bk";
 pub(crate) const TIMESTAMP_FILE_EXT: &str = "redscripts.ts";
 
@@ -89,7 +88,7 @@ impl SccSettings {
         if path.exists() {
             path
         } else {
-            path.with_extension(CACHE_FILE_EXT)
+            self.default_cache_file_path()
         }
     }
 
@@ -138,5 +137,29 @@ impl SccSettings {
         self.type_flags
             .entry_or_default_mut(name)
             .set_is_mixed_ref(true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+    use crate::test_support::TempDir;
+
+    #[test]
+    fn unmodified_cache_path_falls_back_to_default_cache() {
+        let dir = TempDir::new("settings");
+        let settings = SccSettings::new(dir.path().to_path_buf());
+
+        assert_eq!(
+            settings.unmodified_cache_file_path(),
+            settings.default_cache_file_path()
+        );
+
+        let backup = settings.default_backup_cache_file_path();
+        fs::create_dir_all(backup.parent().unwrap()).unwrap();
+        fs::write(&backup, b"BACKUP").unwrap();
+        assert_eq!(settings.unmodified_cache_file_path(), backup);
     }
 }

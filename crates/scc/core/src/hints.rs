@@ -55,12 +55,20 @@ impl UserHints {
         for entry in dir {
             let entry = entry.context("failed to read a hint directory entry")?;
             if entry.path().extension() == Some(OsStr::new("toml")) {
-                let contents =
-                    fs::read_to_string(entry.path()).context("failed to read a hint file")?;
-                let contents: HashMap<String, Vec<UserHint>> =
-                    toml::from_str(&contents).context("failed to parse a hint file")?;
-                for (key, val) in contents {
-                    hints.entry(key).or_default().extend(val);
+                let path = entry.path();
+                let result = (|| -> anyhow::Result<HashMap<String, Vec<UserHint>>> {
+                    let contents = fs::read_to_string(&path)?;
+                    Ok(toml::from_str(&contents)?)
+                })();
+                match result {
+                    Ok(contents) => {
+                        for (key, val) in contents {
+                            hints.entry(key).or_default().extend(val);
+                        }
+                    }
+                    Err(err) => {
+                        log::warn!("failed to load user hints from '{}': {err}", path.display());
+                    }
                 }
             }
         }
@@ -69,5 +77,28 @@ impl UserHints {
 
     pub fn get_by_code(&self, error_code: &str) -> Option<&[UserHint]> {
         self.hints.get(error_code).map(Vec::as_slice)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::TempDir;
+
+    #[test]
+    fn skips_invalid_hint_files() {
+        let dir = TempDir::new("hints");
+        fs::write(
+            dir.path().join("valid.toml"),
+            "TEST = [{ id = \"ok\", message = \"msg\" }]",
+        )
+        .unwrap();
+        fs::write(dir.path().join("invalid.toml"), "TEST = [").unwrap();
+
+        let hints = UserHints::load(dir.path()).unwrap();
+
+        let loaded = hints.get_by_code("TEST").unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].id(), "ok");
     }
 }

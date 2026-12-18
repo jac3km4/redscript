@@ -25,17 +25,53 @@ mod migration;
 mod output;
 mod report;
 mod settings;
+#[cfg(test)]
+mod test_support;
 mod timestamp;
 
 const FATAL_DIAGNOSTIC_LEVEL: DiagnosticLevel = DiagnosticLevel::Error;
 
+pub(crate) trait UiHooks {
+    fn show_error(&mut self, title: &str, message: &str);
+    fn confirm_migration(&mut self, message: &str) -> bool;
+}
+
+struct TfdUiHooks;
+
+impl UiHooks for TfdUiHooks {
+    fn show_error(&mut self, title: &str, message: &str) {
+        tfd::MessageBox::new(title, message)
+            .with_icon(tfd::MessageBoxIcon::Error)
+            .run_modal();
+    }
+
+    fn confirm_migration(&mut self, message: &str) -> bool {
+        matches!(
+            tfd::MessageBox::new("REDscript migration", message)
+                .with_icon(tfd::MessageBoxIcon::Info)
+                .run_modal_ok_cancel(tfd::OkCancel::Ok),
+            tfd::OkCancel::Ok
+        )
+    }
+}
+
 pub fn compile(settings: &SccSettings) -> anyhow::Result<SccOutput> {
     logger::setup(settings.root_dir());
     log::info!("Running REDscript {}", env!("CARGO_PKG_VERSION"));
-    compile_impl(settings)
+    compile_with_hooks(settings, &mut TfdUiHooks)
 }
 
-fn compile_impl(settings: &SccSettings) -> Result<SccOutput, anyhow::Error> {
+pub(crate) fn compile_with_hooks(
+    settings: &SccSettings,
+    hooks: &mut dyn UiHooks,
+) -> anyhow::Result<SccOutput> {
+    compile_impl(settings, hooks)
+}
+
+fn compile_impl(
+    settings: &SccSettings,
+    hooks: &mut dyn UiHooks,
+) -> Result<SccOutput, anyhow::Error> {
     #[derive(Debug, PartialEq, Eq)]
     enum State {
         Uninitialized,
@@ -48,16 +84,23 @@ fn compile_impl(settings: &SccSettings) -> Result<SccOutput, anyhow::Error> {
     loop {
         match lock_and_compile(settings, |diagnostics, symbols, sources| {
             if state == State::Uninitialized
-                && migration::migrate_if_needed(diagnostics.as_ref(), &symbols, sources)?
+                && migration::migrate_if_needed(
+                    diagnostics.as_ref(),
+                    &symbols,
+                    sources,
+                    settings.should_show_error_report(),
+                    hooks,
+                )?
             {
                 state = State::Retry;
+                Ok(true)
             } else {
                 diagnostics.dump(
                     sources,
                     DiagnosticFilter::Predicate(Box::new(diagnostic_filter)),
                 )?;
+                Ok(false)
             }
-            Ok(())
         }) {
             Ok(output) => {
                 log::info!("Compilation successful");
@@ -73,9 +116,7 @@ fn compile_impl(settings: &SccSettings) -> Result<SccOutput, anyhow::Error> {
                 log::error!("Compilation failed: {err:#}");
                 if settings.should_show_error_report() {
                     let report = ErrorReport::new(&err, settings).to_string();
-                    tfd::MessageBox::new("REDscript error", &report)
-                        .with_icon(tfd::MessageBoxIcon::Error)
-                        .run_modal();
+                    hooks.show_error("REDscript error", &report);
                 }
                 return Err(err);
             }
@@ -89,9 +130,17 @@ fn lock_and_compile(
         &Diagnostics<'ctx>,
         Symbols<'ctx>,
         &'ctx SourceMap,
-    ) -> anyhow::Result<()>,
+    ) -> anyhow::Result<bool>,
 ) -> anyhow::Result<SccOutput> {
     let cache_file = settings.cache_file_path();
+    if let Some(cache_dir) = cache_file
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+    {
+        fs::create_dir_all(cache_dir).with_context(|| {
+            format!("failed to create cache directory '{}'", cache_dir.display())
+        })?;
+    }
 
     let ts_path = cache_file.with_extension(TIMESTAMP_FILE_EXT);
     let mut ts_file = FileLock::new(
@@ -112,6 +161,18 @@ fn lock_and_compile(
 
     let input_file = prepare_input_cache(settings, &mut ts_file)?;
     let output_file = settings.output_cache_file_path();
+    if settings.has_separate_output_cache()?
+        && let Some(output_dir) = output_file
+            .parent()
+            .filter(|dir| !dir.as_os_str().is_empty())
+    {
+        fs::create_dir_all(output_dir).with_context(|| {
+            format!(
+                "failed to create output cache directory '{}'",
+                output_dir.display()
+            )
+        })?;
+    }
 
     let sources = SourceMap::from_paths_recursively(settings.script_paths())?;
     log::info!(
@@ -145,7 +206,9 @@ fn lock_and_compile(
             )));
         }
         Err(FlushError::FatalErrors(diagnostics, symbols)) => {
-            on_error(&diagnostics, symbols, &sources)?;
+            if on_error(&diagnostics, symbols, &sources)? {
+                return Err(anyhow::anyhow!("retrying compilation after a migration"));
+            }
             return Err(CompilationFailure::new(diagnostics, &sources, settings)?.into());
         }
         Err(FlushError::Write(err)) => {
@@ -161,26 +224,28 @@ fn lock_and_compile(
                 DiagnosticFilter::Predicate(Box::new(diagnostic_filter)),
             )?;
 
-            log::info!("Succesfully written '{}'", output_file.display());
+            log::info!("Successfully written '{}'", output_file.display());
             extract_refs(&syms, &interner)
         }
     };
 
-    let metadata = output_file.metadata().with_context(|| {
-        format!(
-            "failed to read output cache metadata '{}'",
-            output_file.display()
-        )
-    })?;
-    CompileTimestamp::try_from(&metadata)
-        .with_context(|| {
+    if !settings.has_separate_output_cache()? {
+        let metadata = output_file.metadata().with_context(|| {
             format!(
-                "failed to obtain a timestamp of '{}'",
+                "failed to read output cache metadata '{}'",
                 output_file.display()
             )
-        })?
-        .write(&mut *ts_file)
-        .with_context(|| format!("failed to write timestamp file '{}'", ts_path.display()))?;
+        })?;
+        CompileTimestamp::try_from(&metadata)
+            .with_context(|| {
+                format!(
+                    "failed to obtain a timestamp of '{}'",
+                    output_file.display()
+                )
+            })?
+            .write(&mut ts_file)
+            .with_context(|| format!("failed to write timestamp file '{}'", ts_path.display()))?;
+    }
 
     Ok(SccOutput::new(sources, interner, refs))
 }
@@ -188,12 +253,14 @@ fn lock_and_compile(
 fn prepare_input_cache(settings: &SccSettings, ts_file: &mut fs::File) -> anyhow::Result<PathBuf> {
     let cache_file = settings.cache_file_path();
     if !cache_file.exists() {
-        let cache_dir = cache_file
+        if let Some(cache_dir) = cache_file
             .parent()
-            .context("provided cache file path has no parent directory")?;
-        fs::create_dir_all(cache_dir).with_context(|| {
-            format!("failed to create cache directory '{}'", cache_dir.display())
-        })?;
+            .filter(|dir| !dir.as_os_str().is_empty())
+        {
+            fs::create_dir_all(cache_dir).with_context(|| {
+                format!("failed to create cache directory '{}'", cache_dir.display())
+            })?;
+        }
 
         let base = settings.unmodified_cache_file_path();
         fs::copy(&base, &cache_file).with_context(|| {
@@ -312,34 +379,108 @@ fn diagnostic_filter(dia: &Diagnostic<'_>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write;
+
+    use super::test_support::TempDir;
     use super::*;
 
     #[test]
-    fn timestamp_open_failure_includes_path_and_io_cause() {
-        let root = env::temp_dir().join(format!(
-            "redscript-missing-cache-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let settings = SccSettings::new(root);
-        let error = lock_and_compile(&settings, |_, _, _| Ok(()))
+    fn missing_cache_directory_is_created_before_cache_preparation() {
+        let dir = TempDir::new("missing-cache");
+        let settings = SccSettings::new(dir.path().to_path_buf());
+        let error = lock_and_compile(&settings, |_, _, _| Ok(false))
             .err()
-            .expect("missing cache directory should fail");
-        let path = settings
-            .cache_file_path()
-            .with_extension(TIMESTAMP_FILE_EXT);
-        assert_eq!(
-            error.to_string(),
-            format!("failed to open timestamp file '{}'", path.display())
+            .expect("missing base cache should fail");
+        let cache_file = settings.cache_file_path();
+        assert!(cache_file.parent().expect("cache file has parent").is_dir());
+        assert!(
+            error
+                .to_string()
+                .starts_with("could not copy base cache file"),
+            "{error:#}"
         );
-        let cause = error
-            .downcast_ref::<io::Error>()
-            .expect("I/O cause is preserved");
-        assert_eq!(cause.kind(), io::ErrorKind::NotFound);
-        assert!(format!("{error:#}").contains(&cause.to_string()));
+    }
+
+    #[test]
+    fn prepare_input_cache_creates_custom_cache_directory() {
+        let dir = TempDir::new("cache-dir");
+        let root = dir.path().join("game");
+        fs::create_dir_all(root.join("r6/cache")).unwrap();
+        fs::write(root.join("r6/cache/final.redscripts"), b"BASE").unwrap();
+        let custom = dir.path().join("custom/nested/final.redscripts");
+        let mut settings = SccSettings::new(root);
+        settings.set_custom_cache_file(custom.clone());
+        let mut ts_file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(dir.path().join("timestamp"))
+            .unwrap();
+
+        let input = prepare_input_cache(&settings, &mut ts_file).unwrap();
+
+        assert_eq!(fs::read(&custom).unwrap(), b"BASE");
+        assert_eq!(input, custom.with_extension(BACKUP_FILE_EXT));
+        assert_eq!(ts_file.metadata().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn separate_output_removes_stale_backup() {
+        let dir = TempDir::new("stale-backup");
+        let root = dir.path().join("game");
+        let cache = root.join("r6/cache/final.redscripts");
+        let backup = cache.with_extension(BACKUP_FILE_EXT);
+        let output = dir.path().join("output.redscripts");
+        fs::create_dir_all(cache.parent().unwrap()).unwrap();
+        fs::write(&cache, b"CACHE").unwrap();
+        fs::write(&backup, b"BACKUP").unwrap();
+        fs::write(&output, b"OUTPUT").unwrap();
+        let mut settings = SccSettings::new(root);
+        settings.set_output_cache_file(output);
+        let mut ts_file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(dir.path().join("timestamp"))
+            .unwrap();
+        ts_file.write_all(&0u128.to_le_bytes()).unwrap();
+
+        let input = prepare_input_cache(&settings, &mut ts_file).unwrap();
+
+        assert_eq!(input, cache);
+        assert!(!backup.exists());
+    }
+
+    #[test]
+    fn separate_output_restores_backup_when_timestamp_matches() {
+        let dir = TempDir::new("restore-backup");
+        let root = dir.path().join("game");
+        let cache = root.join("r6/cache/final.redscripts");
+        let backup = cache.with_extension(BACKUP_FILE_EXT);
+        let output = dir.path().join("output.redscripts");
+        fs::create_dir_all(cache.parent().unwrap()).unwrap();
+        fs::write(&cache, b"CACHE").unwrap();
+        fs::write(&backup, b"BACKUP").unwrap();
+        fs::write(&output, b"OUTPUT").unwrap();
+        let mut settings = SccSettings::new(root);
+        settings.set_output_cache_file(output);
+        let mut ts_file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(dir.path().join("timestamp"))
+            .unwrap();
+        let write_ts = CompileTimestamp::try_from(&cache.metadata().unwrap()).unwrap();
+        write_ts.write(&mut ts_file).unwrap();
+
+        let input = prepare_input_cache(&settings, &mut ts_file).unwrap();
+
+        assert_eq!(input, cache);
+        assert_eq!(fs::read(&cache).unwrap(), b"BACKUP");
+        assert!(!backup.exists());
     }
 
     #[test]
