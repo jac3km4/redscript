@@ -3,7 +3,7 @@ use redscript_community_ast as ast;
 use redscript_community_formatter::{FormatCtx, FormatSettings, SyntaxOps};
 use redscript_io::{
     Class, ClassFlags, CodeIter, Function, FunctionFlags, Instr, InvokeFlags, Jump, Local,
-    LocalFlags, ScriptBundle, Switch, SwitchLabel, Type, TypeKind, Visibility,
+    LocalFlags, Offset, ScriptBundle, Switch, SwitchLabel, Type, TypeKind, Visibility,
 };
 
 use crate::control_flow::{BlockType, build_control_flow};
@@ -562,4 +562,66 @@ fn no_op_jump_preserves_empty_conditional_boundary() {
     let function = function(&mut bundle);
     let block = decompile(&bundle, &function, &code);
     insta::assert_snapshot!(format_block(&block));
+}
+
+#[test]
+fn unsupported_instruction_in_expression_position_returns_error() {
+    let mut bundle = ScriptBundle::default();
+    let function = function(&mut bundle);
+    let code = resolve_labels(vec![
+        Instr::Profile(Box::new(redscript_io::Profile::new(false))),
+        Instr::Return,
+        Instr::Nop,
+    ]);
+    let cf = build_control_flow(CodeIter::new(&code)).unwrap();
+    match decompile_block(&function, &bundle, &code, &cf, Verbosity::Quiet) {
+        Err(crate::error::Error::UnsupportedInstruction(_)) => {}
+        _ => panic!("expected unsupported instruction error"),
+    }
+}
+
+#[test]
+fn negative_jump_if_false_offset_is_rejected() {
+    let code = [Instr::JumpIfFalse(Jump::new_with_offset((-1i16).into()))];
+    assert!(matches!(
+        build_control_flow(CodeIter::new(&code)),
+        Err(crate::error::Error::InvalidOffset)
+    ));
+}
+
+#[test]
+fn overflowing_jump_header_is_rejected() {
+    let code = [Instr::Jump(Jump::new(Offset::from(i16::MAX)))];
+    assert!(matches!(
+        build_control_flow(CodeIter::new(&code)),
+        Err(crate::error::Error::InvalidOffset)
+    ));
+}
+
+#[test]
+fn cyclic_pool_types_are_rejected() {
+    let mut bundle = ScriptBundle::default();
+    let name = bundle.cnames_mut().add("Cycle");
+    let cyclic = bundle
+        .define_and_try_init(Type::new(name, TypeKind::Primitive), |_, index, _| {
+            Ok::<_, ()>(Type::new(name, TypeKind::Array(index)))
+        })
+        .unwrap();
+    assert!(matches!(
+        crate::extract_type(cyclic, &bundle),
+        Err(crate::error::Error::CyclicType(_))
+    ));
+}
+
+#[test]
+fn owned_pool_strings_are_rejected() {
+    let mut bundle = ScriptBundle::default();
+    let name = bundle
+        .cnames_mut()
+        .add(redscript_io::Str::Owned("Owned".to_owned()));
+    let typ = bundle.define(Type::new(name, TypeKind::Primitive));
+    assert!(matches!(
+        crate::extract_type(typ, &bundle),
+        Err(crate::error::Error::OwnedPoolString)
+    ));
 }

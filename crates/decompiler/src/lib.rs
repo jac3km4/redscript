@@ -1,5 +1,7 @@
 use std::borrow::Cow;
 
+use hashbrown::HashSet;
+
 use control_flow::build_control_flow;
 pub use decompiler::Verbosity;
 use decompiler::decompile_block;
@@ -56,7 +58,7 @@ pub fn decompile_class<'ctx: 'i, 'i>(
 ) -> Result<ast::ItemDecl<'i>> {
     let name = extract_mangled_name(expect_borrowed(
         bundle.try_get_item_hint(class.name(), "class name")?,
-    ));
+    )?);
 
     let base = class
         .base()
@@ -64,7 +66,7 @@ pub fn decompile_class<'ctx: 'i, 'i>(
             let base = bundle.try_get_item(base)?;
             let base_name = extract_mangled_name(expect_borrowed(
                 bundle.try_get_item_hint(base.name(), "base class name")?,
-            ));
+            )?);
             Ok::<_, Error>(Box::new(ast::Type::plain(base_name)))
         })
         .transpose()?;
@@ -96,14 +98,14 @@ pub fn decompile_enum<'ctx: 'i, 'i>(
 ) -> Result<ast::ItemDecl<'i>> {
     let name = extract_mangled_name(expect_borrowed(
         bundle.try_get_item_hint(enum_.name(), "enum name")?,
-    ));
+    )?);
 
     let variants = enum_
         .values()
         .iter()
         .map(|&value_idx| {
             let variant = bundle.try_get_item(value_idx)?;
-            let name = expect_borrowed(bundle.try_get_item_hint(variant.name(), "variant name")?);
+            let name = expect_borrowed(bundle.try_get_item_hint(variant.name(), "variant name")?)?;
             Ok(ast::EnumVariant::new(name, Some(variant.value())))
         })
         .collect::<Result<Vec<_>>>()?;
@@ -131,7 +133,7 @@ pub fn decompile_function<'ctx: 'i, 'i>(
 ) -> Result<ast::ItemDecl<'i>> {
     let demangled_name = extract_mangled_name(expect_borrowed(
         bundle.try_get_item_hint(func.name(), "function name")?,
-    ));
+    )?);
     let name = demangled_name;
     let visibility = extract_visibility(func.visibility());
 
@@ -149,7 +151,7 @@ pub fn decompile_function<'ctx: 'i, 'i>(
         .iter()
         .map(|&p| {
             let param = bundle.try_get_item(p)?;
-            let name = expect_borrowed(bundle.try_get_item_hint(param.name(), "parameter name")?);
+            let name = expect_borrowed(bundle.try_get_item_hint(param.name(), "parameter name")?)?;
             let typ = extract_type(param.type_(), bundle)?;
             let qualifiers = extract_param_qualifiers(param);
             Ok(ast::Param::new(name, Some(typ), qualifiers))
@@ -176,7 +178,7 @@ pub fn decompile_field<'i>(
     field: &Field<'i>,
     bundle: &ScriptBundle<'i>,
 ) -> Result<ast::ItemDecl<'i>> {
-    let name = expect_borrowed(bundle.try_get_item_hint(field.name(), "field name")?);
+    let name = expect_borrowed(bundle.try_get_item_hint(field.name(), "field name")?)?;
     let visibility = extract_visibility(field.visibility());
     let typ = extract_type(field.type_(), bundle)?.into();
     let qualifiers = extract_field_qualifiers(field);
@@ -195,26 +197,41 @@ pub fn decompile_field<'i>(
 }
 
 fn extract_type<'i>(typ: TypeIndex, bundle: &ScriptBundle<'i>) -> Result<ast::Type<'i>> {
-    let typ = bundle.try_get_item(typ)?;
-    match typ.kind() {
+    extract_type_inner(typ, bundle, &mut HashSet::new())
+}
+
+fn extract_type_inner<'i>(
+    index: TypeIndex,
+    bundle: &ScriptBundle<'i>,
+    visited: &mut HashSet<TypeIndex>,
+) -> Result<ast::Type<'i>> {
+    if !visited.insert(index) {
+        return Err(Error::CyclicType(index.into()));
+    }
+    let typ = bundle.try_get_item(index)?;
+    let result = match typ.kind() {
         TypeKind::Primitive | TypeKind::Class => Ok(ast::Type::plain(expect_borrowed(
             bundle.try_get_item_hint(typ.name(), "type name")?,
-        ))),
-        TypeKind::Ref(inner) => extract_type(inner, bundle),
+        )?)),
+        TypeKind::Ref(inner) => extract_type_inner(inner, bundle, visited),
         TypeKind::WeakRef(inner) => Ok(ast::Type::Named {
             name: "wref",
-            args: [extract_type(inner, bundle)?].into(),
+            args: [extract_type_inner(inner, bundle, visited)?].into(),
         }),
-        TypeKind::Array(inner) => Ok(ast::Type::Array(extract_type(inner, bundle)?.into())),
+        TypeKind::Array(inner) => Ok(ast::Type::Array(
+            extract_type_inner(inner, bundle, visited)?.into(),
+        )),
         TypeKind::StaticArray { element_type, size } => Ok(ast::Type::StaticArray(
-            extract_type(element_type, bundle)?.into(),
+            extract_type_inner(element_type, bundle, visited)?.into(),
             size as usize,
         )),
         TypeKind::ScriptRef(inner) => Ok(ast::Type::Named {
             name: "script_ref",
-            args: [extract_type(inner, bundle)?].into(),
+            args: [extract_type_inner(inner, bundle, visited)?].into(),
         }),
-    }
+    };
+    visited.remove(&index);
+    result
 }
 
 fn extract_visibility(v: Visibility) -> ast::Visibility {
@@ -303,10 +320,10 @@ fn extract_mangled_name(mangled_name: &str) -> &str {
         .unwrap_or(mangled_name)
 }
 
-fn expect_borrowed<'b>(cow: &Cow<'b, str>) -> &'b str {
+fn expect_borrowed<'b>(cow: &Cow<'b, str>) -> Result<&'b str> {
     match cow {
-        Cow::Borrowed(s) => s,
-        Cow::Owned(_) => unreachable!(),
+        Cow::Borrowed(s) => Ok(s),
+        Cow::Owned(_) => Err(Error::OwnedPoolString),
     }
 }
 

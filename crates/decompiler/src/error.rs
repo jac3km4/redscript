@@ -18,6 +18,14 @@ pub enum Error {
     InvalidOperatorArgs,
     #[error("Invalid enum storage size or values")]
     InvalidEnumStorage,
+    #[error("Invalid bytecode offset")]
+    InvalidOffset,
+    #[error("Cyclic type reference in the pool at index {0}")]
+    CyclicType(u32),
+    #[error("Unsupported instruction: {0}")]
+    UnsupportedInstruction(String),
+    #[error("Pool string is owned rather than borrowed")]
+    OwnedPoolString,
     #[error("Read error: {0}")]
     ReadFailure(redscript_io::byte::Error),
 }

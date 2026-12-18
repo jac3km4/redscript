@@ -1,5 +1,3 @@
-use std::ops::Add;
-
 use redscript_io::Offset;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -8,6 +6,14 @@ pub struct Location(u32);
 impl Location {
     pub const MAX: Location = Location(u32::MAX);
     pub const ZERO: Location = Location(0);
+
+    pub fn checked_add_offset(self, rhs: Offset) -> Option<Self> {
+        self.0.checked_add_signed(i32::from(rhs)).map(Self)
+    }
+
+    pub fn checked_add_u16(self, rhs: u16) -> Option<Self> {
+        self.0.checked_add(u32::from(rhs)).map(Self)
+    }
 }
 
 impl From<u32> for Location {
@@ -19,26 +25,6 @@ impl From<u32> for Location {
 impl From<Location> for u32 {
     fn from(x: Location) -> u32 {
         x.0
-    }
-}
-
-impl Add<u16> for Location {
-    type Output = Location;
-
-    fn add(self, rhs: u16) -> Self::Output {
-        Location(self.0 + u32::from(rhs))
-    }
-}
-
-impl Add<Offset> for Location {
-    type Output = Location;
-
-    fn add(self, rhs: Offset) -> Self::Output {
-        Location(
-            self.0
-                .checked_add_signed(i32::from(rhs))
-                .expect("bytecode offset should not overflow"),
-        )
     }
 }
 

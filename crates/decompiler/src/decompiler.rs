@@ -168,10 +168,13 @@ impl<'scope, 'ctx: 'i, 'i> Decompiler<'scope, 'ctx, 'i> {
             Instr::SwitchLabel(_) | Instr::SwitchDefault => return Ok(None),
             Instr::Jump(jump) => {
                 let offset = self.position();
-                let target = offset + jump.target();
+                let jump_target = jump.checked_target().ok_or(Error::InvalidOffset)?;
+                let target = offset
+                    .checked_add_offset(jump_target)
+                    .ok_or(Error::InvalidOffset)?;
 
                 self.consume_instr()?;
-                if i32::from(jump.target()) == instr.virtual_size() as i32 {
+                if i32::from(jump_target) == instr.virtual_size() as i32 {
                     // no-op jump
                     return self.consume_stmt(cf_block, end);
                 }
@@ -192,7 +195,12 @@ impl<'scope, 'ctx: 'i, 'i> Decompiler<'scope, 'ctx, 'i> {
             }
             Instr::JumpIfFalse(jump) => {
                 let start = self.position();
-                let end = start + jump.target();
+                let end = start
+                    .checked_add_offset(jump.checked_target().ok_or(Error::InvalidOffset)?)
+                    .ok_or(Error::InvalidOffset)?;
+                if end < start {
+                    return Err(Error::InvalidOffset);
+                }
                 let nested = cf_block.get_block(Bounds::new(start, end));
 
                 if matches!(nested.type_(), BlockType::While) {
@@ -210,7 +218,14 @@ impl<'scope, 'ctx: 'i, 'i> Decompiler<'scope, 'ctx, 'i> {
                     let if_start = self.position();
                     match (self.code.clone().next(), nested.exit()) {
                         (Some(Instr::JumpIfFalse(jump)), exit) => {
-                            let if_end = if_start + jump.target();
+                            let if_end = if_start
+                                .checked_add_offset(
+                                    jump.checked_target().ok_or(Error::InvalidOffset)?,
+                                )
+                                .ok_or(Error::InvalidOffset)?;
+                            if if_end < if_start {
+                                return Err(Error::InvalidOffset);
+                            }
                             let nested = nested.get_block(Bounds::new(if_start, if_end));
                             if nested.type_() != BlockType::Conditional || nested.exit() != exit {
                                 if blocks.is_empty() {
@@ -292,19 +307,19 @@ impl<'scope, 'ctx: 'i, 'i> Decompiler<'scope, 'ctx, 'i> {
             &Instr::F32Const(val) => ast::Expr::Constant(ast::Constant::F32(val)),
             &Instr::F64Const(val) => ast::Expr::Constant(ast::Constant::F64(val)),
             &Instr::CNameConst(idx) => {
-                let str = expect_borrowed(self.bundle.try_get_item(idx)?);
+                let str = expect_borrowed(self.bundle.try_get_item(idx)?)?;
                 ast::Expr::Constant(ast::Constant::CName(str.into()))
             }
             &Instr::StringConst(idx) => {
-                let str = expect_borrowed(self.bundle.try_get_item(idx)?);
+                let str = expect_borrowed(self.bundle.try_get_item(idx)?)?;
                 ast::Expr::Constant(ast::Constant::String(str.into()))
             }
             &Instr::TweakDbIdConst(idx) => {
-                let str = expect_borrowed(self.bundle.try_get_item(idx)?);
+                let str = expect_borrowed(self.bundle.try_get_item(idx)?)?;
                 ast::Expr::Constant(ast::Constant::TweakDbId(str.into()))
             }
             &Instr::ResourceConst(idx) => {
-                let str = expect_borrowed(self.bundle.try_get_item(idx)?);
+                let str = expect_borrowed(self.bundle.try_get_item(idx)?)?;
                 ast::Expr::Constant(ast::Constant::Resource(str.into()))
             }
             Instr::TrueConst => ast::Expr::Constant(ast::Constant::Bool(true)),
@@ -579,7 +594,9 @@ impl<'scope, 'ctx: 'i, 'i> Decompiler<'scope, 'ctx, 'i> {
             Instr::WeakRefToRef | Instr::RefToWeakRef | Instr::AsRef(_) | Instr::Deref(_) => {
                 return self.consume_expr();
             }
-            instr => todo!("{instr:?}"),
+            instr => {
+                return Err(Error::UnsupportedInstruction(format!("{instr:?}")));
+            }
         };
         Ok(Node::Expr(expr))
     }
@@ -717,7 +734,7 @@ impl<'scope, 'ctx: 'i, 'i> Decompiler<'scope, 'ctx, 'i> {
 
                 stmts.push(ast::Stmt::Let {
                     is_const: local.flags().is_const() && !fallback,
-                    name: expect_borrowed(name),
+                    name: expect_borrowed(name)?,
                     typ: Some(extract_type(local.type_(), self.bundle)?.into()),
                     value: None,
                 });

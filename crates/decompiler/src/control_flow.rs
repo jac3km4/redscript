@@ -7,10 +7,7 @@ use crate::error::Error;
 use crate::location::{Bounds, Location};
 
 fn switch_target(pos: Location, offset: Offset) -> Result<Location, Error> {
-    u32::from(pos)
-        .checked_add_signed(i32::from(offset))
-        .map(Location::from)
-        .ok_or(Error::DetachedSwitchBodies)
+    pos.checked_add_offset(offset).ok_or(Error::InvalidOffset)
 }
 
 pub(crate) fn seek(it: &mut CodeIter<'_, Offset>, target: Location) -> Result<(), Error> {
@@ -39,7 +36,10 @@ impl SwitchLayout {
         let Some(Instr::Switch(switch)) = it.next() else {
             return Err(Error::UnexpectedEndOfCode);
         };
-        let mut next = switch_target(origin, switch.first_case())?;
+        let mut next = switch_target(
+            origin,
+            switch.checked_first_case().ok_or(Error::InvalidOffset)?,
+        )?;
         let mut visited = HashSet::new();
         let mut labels = Vec::new();
         let default_label;
@@ -55,12 +55,16 @@ impl SwitchLayout {
             seek(&mut it, next)?;
             match it.clone().next() {
                 Some(Instr::SwitchLabel(label)) => {
-                    let body = switch_target(next, label.body())?;
+                    let body =
+                        switch_target(next, label.checked_body().ok_or(Error::InvalidOffset)?)?;
                     if body <= next || body > limit {
                         return Err(Error::DetachedSwitchBodies);
                     }
                     labels.push((next, body));
-                    next = switch_target(next, label.next_case())?;
+                    next = switch_target(
+                        next,
+                        label.checked_next_case().ok_or(Error::InvalidOffset)?,
+                    )?;
                 }
                 Some(Instr::SwitchDefault) => {
                     default_label = Some(next);
@@ -92,7 +96,8 @@ impl SwitchLayout {
                 let Some(Instr::Jump(jump)) = it.next() else {
                     return Err(Error::DetachedSwitchBodies);
                 };
-                let target = switch_target(pos, jump.target())?;
+                let target =
+                    switch_target(pos, jump.checked_target().ok_or(Error::InvalidOffset)?)?;
                 if target < Location::from(it.virtual_offset()) || target > limit {
                     return Err(Error::DetachedSwitchBodies);
                 }
@@ -154,7 +159,8 @@ impl SwitchLayout {
                 let nested = Self::read(nested_start, containing_end)?;
                 seek(&mut it, nested.end)?;
             } else if let Instr::Jump(jump) = instr {
-                let target = switch_target(pos, jump.target())?;
+                let target =
+                    switch_target(pos, jump.checked_target().ok_or(Error::InvalidOffset)?)?;
                 let last = if detached {
                     bodies.last().copied().unwrap_or(next)
                 } else {
@@ -351,12 +357,15 @@ impl<'ctx, 'i> ControlFlowBuilder<'ctx, 'i> {
                     seek(self.it, layout.end)?;
                 }
                 Instr::Jump(jump) => {
-                    if i32::from(jump.target()) == instr.virtual_size() as i32 {
+                    let jump_target = jump.checked_target().ok_or(Error::InvalidOffset)?;
+                    if i32::from(jump_target) == instr.virtual_size() as i32 {
                         // no-op jump
                         continue;
                     }
-                    let target = pos + jump.target();
-                    if target + instr.virtual_size() == start {
+                    let target = pos
+                        .checked_add_offset(jump_target)
+                        .ok_or(Error::InvalidOffset)?;
+                    if target.checked_add_u16(instr.virtual_size()) == Some(start) {
                         self.block.type_ = BlockType::While;
                         self.block.exit = Some(pos);
                     } else {
@@ -365,7 +374,12 @@ impl<'ctx, 'i> ControlFlowBuilder<'ctx, 'i> {
                     return Ok(self.block);
                 }
                 Instr::JumpIfFalse(jump) => {
-                    let target = pos + jump.target();
+                    let target = pos
+                        .checked_add_offset(jump.checked_target().ok_or(Error::InvalidOffset)?)
+                        .ok_or(Error::InvalidOffset)?;
+                    if target < pos {
+                        return Err(Error::InvalidOffset);
+                    }
                     let nested = ControlFlowBlock::conditional()
                         .with_entry(pos)
                         .build(self.it, target)?;
