@@ -183,14 +183,7 @@ fn module_condition<'a>(expr: &'a ast::SourceExpr<'_>) -> Option<(bool, &'a str)
 fn set_condition_false(annotations: &mut [(ast::SourceAnnotation<'_>, Span)]) {
     for (annotation, span) in annotations {
         if annotation.name == "if" {
-            if annotation.args.is_empty() {
-                annotation.args =
-                    Box::new([(ast::Expr::Constant(ast::Constant::Bool(false)), *span)]);
-            } else {
-                for (expr, _) in &mut annotation.args {
-                    *expr = ast::Expr::Constant(ast::Constant::Bool(false));
-                }
-            }
+            annotation.args = Box::new([(ast::Expr::Constant(ast::Constant::Bool(false)), *span)]);
         }
     }
 }
@@ -225,6 +218,7 @@ mod tests {
                 panic!("expected function");
             };
             let annotation = &parsed.module.items[0].0.annotations[0];
+            assert_eq!(annotation.0.args.len(), 1);
             assert!(matches!(
                 annotation.0.args[0].0,
                 ast::Expr::Constant(ast::Constant::Bool(false))

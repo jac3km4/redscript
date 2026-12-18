@@ -104,7 +104,8 @@ typedef size_t scc_source_ref_line(SccOutput *output, SccSourceRef *ref);
 typedef struct SccApi {
   /**
    * Creates owned compilation settings. r6_dir is copied and remains owned by
-   * the caller. Pass the settings to compile exactly once to consume them.
+   * the caller. Returns NULL when r6_dir is NULL. Pass the settings to compile
+   * exactly once to consume them.
    */
   scc_settings_new *settings_new;
   /**

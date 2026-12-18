@@ -7,9 +7,11 @@
 //! A compilation result is owned by the caller and must be passed to [`scc_free_result`] exactly
 //! once. Outputs, source references, and strings obtained from it are read-only borrows, valid
 //! only until that result is freed. They must not be freed separately. Source reference functions
-//! require a reference from the same output. All C handle arguments must be non-null and live;
-//! settings mutations require exclusive access. No handles or borrows may be used after being
-//! consumed or freed. See [`scc_copy_error`] for its zero-sized buffer exception.
+//! require a reference from the same output. Non-null handles must be live;
+//! NULL handles are handled as documented per function.
+//! Settings mutations require exclusive access. No handles or borrows may be
+//! used after being consumed or freed. See [`scc_copy_error`] for its
+//! zero-sized buffer exception.
 
 use std::ffi::{CStr, c_char};
 use std::marker::PhantomData;
@@ -25,12 +27,16 @@ use scc_core::{SccOutput, SccSettings, SourceRef, SourceRefType};
 static GLOBAL: MiMalloc = MiMalloc;
 
 /// Creates owned settings to be consumed exactly once by [`scc_compile`].
-/// The input string is copied and remains owned by the caller.
+/// The input string is copied and remains owned by the caller. Returns NULL when `r6_dir` is
+/// NULL.
 ///
 /// # Safety
 /// The caller must ensure that `r6_dir` is a valid null-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_settings_new(r6_dir: *const c_char) -> *mut SccSettings {
+    if r6_dir.is_null() {
+        return ptr::null_mut();
+    }
     let r6_dir = unsafe { c_path(r6_dir) };
     let root_dir = r6_dir.parent().map(Path::to_owned).unwrap_or(r6_dir);
     Box::into_raw(Box::new(SccSettings::new(root_dir)))
@@ -167,7 +173,7 @@ pub unsafe extern "C" fn scc_compile(settings: *mut SccSettings) -> *mut SccResu
 /// Consumes and frees an owned result returned by [`scc_compile`].
 /// C callers must pass a live, non-null result exactly once; NULL is a safe no-op.
 /// All outputs, source references, and string views borrowed from it become invalid and
-/// must not be accessed afterward. NULL is a safe no-op.
+/// must not be accessed afterward.
 ///
 /// # Safety
 /// Any non-null `result` must be a live result returned by [`scc_compile`] and not freed
@@ -186,12 +192,9 @@ pub unsafe extern "C" fn scc_free_result(result: *mut SccResult) {
 /// A non-null `output` must point to a live result for the duration of the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_get_success(output: *mut SccResult) -> *mut SccOutput {
-    if output.is_null() {
-        return ptr::null_mut();
-    }
-    match unsafe { &mut *output } {
-        SccResult::Success(success) => ptr::from_mut(success.as_mut()),
-        SccResult::Error(_) => ptr::null_mut(),
+    match unsafe { output.as_ref() } {
+        Some(SccResult::Success(success)) => ptr::from_ref(success.as_ref()).cast_mut(),
+        _ => ptr::null_mut(),
     }
 }
 
@@ -205,6 +208,7 @@ pub unsafe extern "C" fn scc_get_success(output: *mut SccResult) -> *mut SccOutp
 /// or when `buffer_size` is zero.
 ///
 /// # Safety
+/// If `output` is non-null, it must point to a live result for the duration of the call.
 /// If `buffer_size` is nonzero and `buffer` is non-null, `buffer` must be writable for at
 /// least `buffer_size` bytes.
 #[unsafe(no_mangle)]
@@ -266,10 +270,13 @@ pub unsafe extern "C" fn scc_output_source_ref_count(output: *mut SccOutput) -> 
 /// owning result.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_source_ref_type(
-    _output: *mut SccOutput,
+    output: *mut SccOutput,
     link: *mut SourceRef,
 ) -> SourceRefType {
-    unsafe { link.as_ref() }.map_or(SourceRefType::Undefined, SourceRef::type_)
+    let (Some(_output), Some(link)) = (unsafe { output.as_ref() }, unsafe { link.as_ref() }) else {
+        return SourceRefType::Undefined;
+    };
+    link.type_()
 }
 
 /// Reports whether the entity is native. Both arguments must be live borrows from the same
@@ -280,10 +287,10 @@ pub unsafe extern "C" fn scc_source_ref_type(
 /// owning result.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scc_source_ref_is_native(
-    _output: *mut SccOutput,
+    output: *mut SccOutput,
     link: *mut SourceRef,
 ) -> bool {
-    !link.is_null()
+    !output.is_null() && !link.is_null()
 }
 
 /// Borrows the entity name as UTF-8 bytes without a null terminator.
@@ -521,7 +528,13 @@ mod tests {
 
     #[test]
     fn null_ffi_handles_are_handled_safely() {
+        let mut result = SccResult::Success(Box::new(SccOutput::new(
+            SourceMap::new(),
+            TypeInterner::default(),
+            vec![],
+        )));
         unsafe {
+            assert!(scc_settings_new(ptr::null()).is_null());
             scc_free_result(ptr::null_mut());
             scc_settings_disable_error_popup(ptr::null_mut());
             scc_settings_set_custom_cache_file(ptr::null_mut(), ptr::null());
@@ -541,6 +554,20 @@ mod tests {
             assert!(scc_source_ref_parent_name(ptr::null_mut(), ptr::null_mut()).len == 0);
             assert!(scc_source_ref_path(ptr::null_mut(), ptr::null_mut()).len == 0);
             assert_eq!(scc_source_ref_line(ptr::null_mut(), ptr::null_mut()), 0);
+
+            let sources = SourceMap::new();
+            let file = sources.push_back("test.reds", "");
+            let mut link = SourceRef::Function("f".to_owned(), Span::new(0, 0, file));
+            let link_ptr = ptr::from_mut(&mut link);
+            assert_eq!(
+                scc_source_ref_type(ptr::null_mut(), link_ptr) as u8,
+                SourceRefType::Undefined as u8
+            );
+            assert!(!scc_source_ref_is_native(ptr::null_mut(), link_ptr));
+            let first = scc_get_success(ptr::from_mut(&mut result));
+            let second = scc_get_success(ptr::from_mut(&mut result));
+            assert!(!first.is_null());
+            assert_eq!(first, second);
         }
     }
 
