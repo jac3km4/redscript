@@ -25,8 +25,7 @@ pub fn setup(root_dir: &Path) {
         )
         .use_utc()
         .format(|out, time, msg| {
-            let now = time.now_utc_owned();
-            let time = now.strftime("%Y-%m-%dT%H:%M:%SZ");
+            let time = time.format("%Y-%m-%dT%H:%M:%SZ");
             write!(out, "[{} - {time}] {}", msg.level(), msg.args())
         })
         .start();
