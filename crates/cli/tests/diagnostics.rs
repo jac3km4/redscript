@@ -67,6 +67,42 @@ fn source_command(dir: &TestDir, subcommand: &str) -> Command {
 }
 
 #[test]
+fn format_single_file_uses_parent_dotfile() {
+    let dir = TestDir::new();
+    fs::write(dir.0.join("test.reds"), "func Test() {}\n").unwrap();
+
+    let output = dir
+        .command()
+        .args(["format", "-s", "test.reds"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+
+    fs::write(dir.0.join(".redscript"), "format = [").unwrap();
+    let output = dir
+        .command()
+        .args(["format", "-s", "test.reds"])
+        .output()
+        .unwrap();
+    assert_failure(
+        &output,
+        &["failed to load source configuration for test.reds"],
+    );
+}
+
+#[test]
+fn format_rejects_check_and_save_together() {
+    let dir = TestDir::new();
+    fs::write(dir.0.join("test.reds"), "func Test() {}\n").unwrap();
+    let output = dir
+        .command()
+        .args(["format", "--check", "--save", "-s", "test.reds"])
+        .output()
+        .unwrap();
+    assert_failure(&output, &["--check and --save cannot be used together"]);
+}
+
+#[test]
 fn warning_help_and_parse_errors_list_accepted_values() {
     let dir = TestDir::new();
     fs::write(dir.0.join("test.reds"), "func Test() {}\n").unwrap();

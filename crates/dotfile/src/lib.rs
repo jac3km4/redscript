@@ -56,6 +56,7 @@ impl Default for Dotfile {
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FormatConfig {
     pub indent: Option<u16>,
     pub max_width: Option<u16>,
@@ -149,5 +150,32 @@ mod tests {
             expanded,
             vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src")]
         );
+    }
+
+    #[test]
+    fn unknown_format_keys_are_rejected() {
+        assert!(toml::from_str::<Dotfile>("format.indnet = 4").is_err());
+    }
+
+    #[test]
+    fn load_or_default_handles_missing_and_invalid_files() {
+        let dir = env::temp_dir().join(format!(
+            "redscript-dotfile-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        assert_eq!(Dotfile::load_or_default(&dir).unwrap(), Dotfile::default());
+
+        fs::write(dir.join(".redscript"), "format.indent = 4").unwrap();
+        let dotfile = Dotfile::load_or_default(&dir).unwrap();
+        assert_eq!(dotfile.format.indent, Some(4));
+
+        fs::write(dir.join(".redscript"), "format = [").unwrap();
+        assert!(Dotfile::load_or_default(&dir).is_err());
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

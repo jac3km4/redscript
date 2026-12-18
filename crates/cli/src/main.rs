@@ -193,7 +193,9 @@ impl FormatArgs {
         if let Some(max_chain_total) = self.max_chain_total {
             settings.max_chain_total = max_chain_total;
         }
-        settings.trunc_sig_digits = self.max_sig_digits;
+        if let Some(max_sig_digits) = self.max_sig_digits {
+            settings.trunc_sig_digits = Some(max_sig_digits);
+        }
     }
 
     /// Fills unset options from a dotfile, preferring explicitly provided ones.
@@ -486,7 +488,24 @@ fn decompile(opts: DecompileOpts) -> anyhow::Result<ExitCode> {
 }
 
 fn format(opts: FormatOpts) -> anyhow::Result<ExitCode> {
-    let dotfile = Dotfile::load_or_default(&opts.src)?;
+    anyhow::ensure!(
+        !(opts.check && opts.save),
+        "--check and --save cannot be used together"
+    );
+    let dotfile_dir = if opts.src.is_file() {
+        opts.src
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
+    } else {
+        opts.src.as_path()
+    };
+    let dotfile = Dotfile::load_or_default(dotfile_dir).with_context(|| {
+        format!(
+            "failed to load source configuration for {}",
+            opts.src.display()
+        )
+    })?;
 
     let mut settings = FormatSettings::default();
     FormatArgs::from(&opts)

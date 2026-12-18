@@ -12,7 +12,9 @@ mod capi;
 mod raw;
 
 fn main() -> anyhow::Result<()> {
-    let (r6_dir, args) = match Arguments::from_env_args(std::env::args()) {
+    let raw_args: Vec<String> = env::args().collect();
+    let has_args = raw_args.len() > 1;
+    let (r6_dir, args) = match Arguments::from_env_args(raw_args) {
         Ok(args) => {
             let r6_dir = args
                 .scripts_dirs
@@ -22,6 +24,7 @@ fn main() -> anyhow::Result<()> {
                 .to_owned();
             (r6_dir, Some(args))
         }
+        Err(err) if has_args => return Err(anyhow!("could not run scc: {err}")),
         Err(err) => {
             let current_dir = env::current_dir()?;
             let r6_dir = current_dir
@@ -72,18 +75,19 @@ fn run_with_api(r6_dir: &Path, args: Option<Arguments>, api: &raw::SccApi) -> an
         }
 
         if let Some(script_paths_file) = args.script_paths_file {
-            for script_path in
-                io::BufReader::new(File::open(&script_paths_file).with_context(|| {
-                    format!(
-                        "failed to open script paths file '{}'",
-                        script_paths_file.display()
-                    )
-                })?)
-                .lines()
-                .map(|line| Ok(PathBuf::from(line?)))
-                .collect::<io::Result<Vec<_>>>()?
-            {
-                script_paths.push(c_path(&script_path)?);
+            let reader = io::BufReader::new(File::open(&script_paths_file).with_context(|| {
+                format!(
+                    "failed to open script paths file '{}'",
+                    script_paths_file.display()
+                )
+            })?);
+            for line in reader.lines() {
+                let line = line?;
+                let line = line.trim();
+                if !line.is_empty() {
+                    let script_path = PathBuf::from(line);
+                    script_paths.push(c_path(&script_path)?);
+                }
             }
         }
     }

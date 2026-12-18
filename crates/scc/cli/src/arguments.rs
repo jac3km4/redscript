@@ -19,9 +19,12 @@ pub struct Arguments {
     pub no_debug: bool,
 }
 
+const VALUE_SWITCHES: &[&str] = &["compile", "profile", "threads", "compilePathsFile"];
+
 impl Arguments {
     pub fn from_env_args(args: impl IntoIterator<Item = String>) -> Result<Self, OptsError> {
         let joined = fixed_args(args.into_iter().skip(1));
+        let joined = split_inline_switches(joined);
         let slices = joined.iter().map(String::as_str).collect::<Vec<_>>();
         let parsed = arg_parser().repeated().collect::<Vec<_>>().parse(&slices);
 
@@ -124,16 +127,50 @@ fn fixed_args(args: impl IntoIterator<Item = String>) -> Vec<String> {
     processed
 }
 
+fn split_inline_switches(args: Vec<String>) -> Vec<String> {
+    let mut result = Vec::with_capacity(args.len());
+    for arg in args {
+        let Some(rest) = arg.strip_prefix('-') else {
+            result.push(arg);
+            continue;
+        };
+        if let Some((name, value)) = rest.split_once('=')
+            && VALUE_SWITCHES.contains(&name)
+        {
+            result.push(format!("-{name}"));
+            result.push(value.to_owned());
+        } else if let Some(index) = rest.find(char::is_whitespace) {
+            let (name, value) = rest.split_at(index);
+            if VALUE_SWITCHES.contains(&name) {
+                result.push(format!("-{name}"));
+                result.push(value.trim_start().to_owned());
+            } else {
+                result.push(arg);
+            }
+        } else {
+            result.push(arg);
+        }
+    }
+    result
+}
+
 fn arg_parser<'a>() -> impl Parser<'a, &'a [&'a str], Arg<'a>, extra::Err<Rich<'a, &'a str>>> {
     let switch = select! { str if str::starts_with(str, "-") => &str[1..] }.labelled("switch");
     let value = any().and_is(switch.not()).labelled("value");
+    let named = select! {
+        str if str::starts_with(str, "-")
+            && VALUE_SWITCHES.contains(&&str[1..]) => &str[1..]
+    }
+    .then(value)
+    .map(|(name, value)| Arg::Named { name, value });
+    let flag = select! {
+        str if str::starts_with(str, "-")
+            && !VALUE_SWITCHES.contains(&&str[1..]) => &str[1..]
+    }
+    .map(|name| Arg::Flag { name });
 
-    switch
-        .then(value.or_not())
-        .map(|(name, value)| match value {
-            Some(value) => Arg::Named { name, value },
-            None => Arg::Flag { name },
-        })
+    named
+        .or(flag)
         .or(value.map(|value| Arg::Positional { value }))
 }
 
@@ -215,8 +252,86 @@ mod tests {
                 "D:\\Games\\Cyberpunk 2077\\r6\\cache\\final.redscripts"
             ))
         );
+        assert_eq!(
+            opts.script_paths_file,
+            Some(PathBuf::from(
+                "D:\\Games\\Cyberpunk 2077\\red4ext\\redscript_paths.txt"
+            ))
+        );
         assert_eq!(opts.no_exec, true);
         assert_eq!(opts.no_debug, true);
+    }
+
+    #[test]
+    fn boolean_flags_do_not_consume_positional_cache_file() {
+        let args = [
+            "scc.exe",
+            "-compile",
+            "r6/scripts",
+            "-optimize",
+            "r6/cache/final.redscripts",
+        ]
+        .into_iter()
+        .map(ToOwned::to_owned);
+
+        let opts = Arguments::from_env_args(args).unwrap();
+        assert_eq!(opts.scripts_dirs, vec![PathBuf::from("r6/scripts")]);
+        assert!(opts.optimize);
+        assert_eq!(
+            opts.cache_file,
+            Some(PathBuf::from("r6/cache/final.redscripts"))
+        );
+    }
+
+    #[test]
+    fn unknown_equals_switches_do_not_overwrite_cache_file() {
+        for arg in ["-foo=bar", "-optimize=1"] {
+            let args = [
+                "scc.exe",
+                "-compile",
+                "r6/scripts",
+                arg,
+                "r6/cache/final.redscripts",
+            ]
+            .into_iter()
+            .map(ToOwned::to_owned);
+
+            let opts = Arguments::from_env_args(args).unwrap();
+            assert_eq!(
+                opts.cache_file,
+                Some(PathBuf::from("r6/cache/final.redscripts"))
+            );
+        }
+    }
+
+    #[test]
+    fn value_switches_require_a_value() {
+        for args in [
+            vec!["scc.exe", "-compile", "r6/scripts", "-threads"],
+            vec!["scc.exe", "-compile", "r6/scripts", "-compile", "-optimize"],
+        ] {
+            assert!(Arguments::from_env_args(args.into_iter().map(ToOwned::to_owned)).is_err());
+        }
+    }
+
+    #[test]
+    fn profile_equals_syntax_is_parsed() {
+        for (value, expected) in [("on", true), ("off", false)] {
+            let args = [
+                "scc.exe".to_owned(),
+                "-compile".to_owned(),
+                "r6/scripts".to_owned(),
+                format!("-profile={value}"),
+                "r6/cache/final.redscripts".to_owned(),
+            ];
+
+            let opts = Arguments::from_env_args(args).unwrap();
+            assert_eq!(opts.profile, expected, "{value}");
+            assert_eq!(
+                opts.cache_file,
+                Some(PathBuf::from("r6/cache/final.redscripts"))
+            );
+        }
     }
 
     #[test]
