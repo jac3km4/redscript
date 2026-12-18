@@ -398,7 +398,10 @@ impl<'a, 'ctx> Body<'a, 'ctx> {
             ir::Call::Static {
                 parent_id, method, ..
             } => {
-                let (name, _) = self.symbols.get_method(*method).unwrap();
+                let (name, _) = self
+                    .symbols
+                    .get_method(*method)
+                    .ok_or_else(|| error("missing resolved method", None))?;
                 self.symbols
                     .query_methods_by_name(*parent_id, name)
                     .all(|entry| {
@@ -430,7 +433,10 @@ impl<'a, 'ctx> Body<'a, 'ctx> {
                 } else {
                     app.id()
                 };
-                let (name, _) = self.symbols.get_method(*method).unwrap();
+                let (name, _) = self
+                    .symbols
+                    .get_method(*method)
+                    .ok_or_else(|| error("missing resolved method", None))?;
                 self.symbols
                     .query_methods_by_name(parent, name)
                     .all(|entry| {

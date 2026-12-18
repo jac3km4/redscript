@@ -179,11 +179,18 @@ impl TargetNamePlan {
     }
 
     fn resolve(&self, full: &str, simple: &str) -> Result<String> {
-        // Root-scope/global symbols have no module component. Only an import can
-        // shadow one; same-level globals are unique in the frontend namespace.
+        // Root-scope/global symbols have no module component. Only an import or
+        // a same-level declaration can shadow one; same-level globals are unique
+        // in the frontend namespace.
         if !full.contains('.') {
-            if let Some(providers) = self.imported.get(simple) {
-                let other = providers.iter().next().map_or("", String::as_str);
+            let other = self
+                .own
+                .get(simple)
+                .into_iter()
+                .flatten()
+                .chain(self.imported.get(simple).into_iter().flatten())
+                .find(|provider| provider.as_str() != full);
+            if let Some(other) = other {
                 return Err(collision_error(full, simple, other));
             }
             return Ok(simple.to_owned());
@@ -285,6 +292,12 @@ mod tests {
         let plan = plan_from(&[], &[]);
         assert_eq!(plan.resolve("Int32", "Int32").unwrap(), "Int32");
         let plan = plan_from(&[], &[("Int32", &["M.Int32"])]);
+        let error = plan.resolve("Int32", "Int32").unwrap_err();
+        assert!(
+            error.message.contains("collides with `M.Int32`"),
+            "{error:?}"
+        );
+        let plan = plan_from(&[("Int32", &["M.Int32"])], &[]);
         let error = plan.resolve("Int32", "Int32").unwrap_err();
         assert!(
             error.message.contains("collides with `M.Int32`"),

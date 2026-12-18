@@ -197,9 +197,20 @@ pub fn parse_file_with_metadata(
             None
         }
     });
-    if let Some(parsed) = &parsed {
-        errors.extend(validate::validate(&parsed.module));
-    }
+    let parsed = parsed.map(|mut parsed| {
+        let diagnostics = validate::validate(&parsed.module);
+        parsed.validation_errors = Some(
+            diagnostics
+                .iter()
+                .filter_map(|error| match error {
+                    Error::Semantic { kind, span } => Some((*kind, *span)),
+                    _ => None,
+                })
+                .collect(),
+        );
+        errors.extend(diagnostics);
+        parsed
+    });
     (parsed, errors)
 }
 
@@ -255,7 +266,13 @@ fn prepare_sources<'ctx>(
     let mut modules: Vec<_> = modules
         .into_iter()
         .filter(|parsed| {
-            let diagnostics = validate::validate(&parsed.module);
+            let diagnostics: Vec<_> = match &parsed.validation_errors {
+                Some(validation_errors) => validation_errors
+                    .iter()
+                    .map(|&(kind, span)| Error::Semantic { kind, span })
+                    .collect(),
+                None => validate::validate(&parsed.module),
+            };
             let valid = diagnostics.is_empty();
             errors.extend(diagnostics);
             valid
@@ -367,4 +384,36 @@ pub fn process_sources_for_query<'ctx>(
     collect_unsafe_array_capabilities(&reporter.reported()[reported_start..], &files, &mut errors);
     control_flow::apply(&mut unit, &control_flow, &mut errors);
     (unit, symbols, errors)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validated_modules_report_validation_errors_once() {
+        let sources = redscript_community_ast::SourceMap::new();
+        let source = "function Run(x: Int32) { { var y, x: Int32; } }";
+        let file = sources.push_back("test.script", source);
+        let (parsed, parse_errors) = parse_file_with_metadata(source, file);
+        assert_eq!(parse_errors.len(), 1, "{parse_errors:?}");
+        let parsed = parsed.expect("validated module is retained");
+        let interner = TypeInterner::default();
+        let mut reporter = DiagnosticReporter::default();
+        let (_, _, errors) = process_sources(
+            [parsed],
+            [],
+            Symbols::with_default_types(),
+            &mut reporter,
+            &interner,
+        );
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(matches!(
+            errors[0],
+            Error::Semantic {
+                kind: SemanticError::DuplicateBinding,
+                ..
+            }
+        ));
+    }
 }

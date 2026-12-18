@@ -15,6 +15,7 @@ pub struct AdaptedModule<'src> {
     pub module: ast::SourceModule<'src>,
     pub overrides: Vec<Span>,
     pub(crate) control_flow: Vec<crate::control_flow::LoopPlan>,
+    pub(crate) validation_errors: Option<Vec<(crate::SemanticError, Span)>>,
 }
 
 /// Syntax accepted by the native parser but not faithfully supported by this bridge.
@@ -136,6 +137,7 @@ pub fn adapt(module: native::Module<'_>) -> Result<AdaptedModule<'_>> {
         module: ast::Module::new(module.path.map(|path| ast::Path::new(path.segments)), items),
         overrides: bridge.overrides,
         control_flow: bridge.control_flow,
+        validation_errors: None,
     })
 }
 

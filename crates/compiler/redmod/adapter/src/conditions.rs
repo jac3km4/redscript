@@ -80,6 +80,11 @@ impl<'src> Selection<'_, 'src> {
                 continue;
             };
             let [arg] = &*condition.args else {
+                self.errors.push(Error::Condition {
+                    kind: ConditionError::InvalidCondition,
+                    span: *span,
+                });
+                set_condition_false(&mut decl.annotations);
                 continue;
             };
             let Some((positive, path)) = module_condition(&arg.0) else {
@@ -175,11 +180,54 @@ fn module_condition<'a>(expr: &'a ast::SourceExpr<'_>) -> Option<(bool, &'a str)
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use redscript_community_ast::SourceMap;
+
+    use super::*;
+
+    #[test]
+    fn malformed_if_annotations_are_reported_and_disabled() {
+        for condition in ["@if() function Run() {}", "@if(A, B) function Run() {}"] {
+            let sources = SourceMap::new();
+            let file = sources.push_back("test.script", condition);
+            let (native, parse_errors) = redscript_redmod_parser::parse_module(condition, file);
+            assert!(parse_errors.is_empty(), "{parse_errors:?}");
+            let mut parsed = crate::bridge::adapt(native.unwrap()).unwrap();
+            let mut errors = Vec::new();
+            select(std::slice::from_mut(&mut parsed), &[], &mut errors);
+            assert!(
+                errors.iter().any(|error| matches!(
+                    error,
+                    Error::Condition {
+                        kind: ConditionError::InvalidCondition,
+                        ..
+                    }
+                )),
+                "{errors:?}"
+            );
+            let ast::Item::Function(_) = &parsed.module.items[0].0.item else {
+                panic!("expected function");
+            };
+            let annotation = &parsed.module.items[0].0.annotations[0];
+            assert!(matches!(
+                annotation.0.args[0].0,
+                ast::Expr::Constant(ast::Constant::Bool(false))
+            ));
+        }
+    }
+}
+
 fn set_condition_false(annotations: &mut [(ast::SourceAnnotation<'_>, Span)]) {
-    for (annotation, _) in annotations {
+    for (annotation, span) in annotations {
         if annotation.name == "if" {
-            for (expr, _) in &mut annotation.args {
-                *expr = ast::Expr::Constant(ast::Constant::Bool(false));
+            if annotation.args.is_empty() {
+                annotation.args =
+                    Box::new([(ast::Expr::Constant(ast::Constant::Bool(false)), *span)]);
+            } else {
+                for (expr, _) in &mut annotation.args {
+                    *expr = ast::Expr::Constant(ast::Constant::Bool(false));
+                }
             }
         }
     }

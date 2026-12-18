@@ -98,6 +98,16 @@ impl OfficialValidator {
                 "validator executable must be absolute",
             ));
         }
+        let executable_dir = if disposable_cwd {
+            None
+        } else {
+            Some(self.executable.parent().ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "validator executable must have a parent directory",
+                )
+            })?)
+        };
         let directory = compiler_path(&fs::canonicalize(mod_directory)?);
         let cache = directory.join("r6/cache");
         fs::create_dir_all(&cache)?;
@@ -122,13 +132,7 @@ impl OfficialValidator {
         // Files, not unread pipes: large compiler logs cannot deadlock the child.
         let mut command = Command::new(&self.executable);
         command
-            .current_dir(if disposable_cwd {
-                directory.as_path()
-            } else {
-                self.executable
-                    .parent()
-                    .expect("absolute executable parent")
-            })
+            .current_dir(executable_dir.unwrap_or(directory.as_path()))
             .arg("validate-mod-scripts")
             .arg("-compile");
         if let Some(root) = game_root {
@@ -228,6 +232,8 @@ fn final_success(line: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+
     use super::final_success;
 
     #[cfg(windows)]
@@ -241,6 +247,20 @@ mod tests {
         ] {
             assert_eq!(super::compiler_path(Path::new(input)), Path::new(expected));
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn root_executable_without_parent_is_rejected() {
+        let validator = super::OfficialValidator {
+            executable: PathBuf::from("/"),
+            timeout: std::time::Duration::from_secs(1),
+        };
+        let error = validator
+            .validate(Path::new("/"))
+            .expect_err("root executable has no parent directory");
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(error.to_string().contains("parent directory"), "{error}");
     }
 
     #[test]

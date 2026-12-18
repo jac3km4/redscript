@@ -23,6 +23,7 @@ pub struct AnalyzedSources<'ctx> {
     symbols: Symbols<'ctx>,
     /// Nonfatal community diagnostics, rendered with their original diagnostic codes.
     warnings: Vec<TranspileDiagnostic>,
+    unsafe_array_warnings: Vec<TranspileDiagnostic>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,23 +74,34 @@ pub fn analyze_sources<'ctx>(
         .map(|(index, (file, _))| (*file, index))
         .collect();
 
+    let mut warnings = Vec::new();
+    let mut unsafe_array_warnings = Vec::new();
+    for diagnostic in diagnostics.iter().filter(|d| !d.is_error()) {
+        let warning = TranspileDiagnostic {
+            message: Cow::Owned(diagnostic.to_string()),
+            code: Some(diagnostic.code()),
+            is_error: false,
+            literal_error: None,
+            span: Some(diagnostic.span()),
+            declaration: None,
+        };
+        if matches!(
+            diagnostic,
+            redscript_compiler_frontend::Diagnostic::LoweringError(
+                redscript_compiler_frontend::LowerError::UnsafeArrayEvaluation(_)
+            )
+        ) {
+            unsafe_array_warnings.push(warning.clone());
+        }
+        warnings.push(warning);
+    }
     Ok(AnalyzedSources {
         modules,
         module_indices,
         unit,
         symbols,
-        warnings: diagnostics
-            .iter()
-            .filter(|d| !d.is_error())
-            .map(|d| TranspileDiagnostic {
-                message: Cow::Owned(d.to_string()),
-                code: Some(d.code()),
-                is_error: false,
-                literal_error: None,
-                span: Some(d.span()),
-                declaration: None,
-            })
-            .collect(),
+        warnings,
+        unsafe_array_warnings,
     })
 }
 
@@ -151,9 +163,8 @@ impl<'ctx> AnalyzedSources<'ctx> {
         // evaluation order, so fail closed for strictly selected output.
         let selected_files: HashSet<_> = selected.iter().copied().collect();
         let mut errors: Vec<_> = self
-            .warnings
+            .unsafe_array_warnings
             .iter()
-            .filter(|warning| warning.code == Some("UNSAFE_ARRAY_EVALUATION"))
             .filter(|warning| {
                 warning
                     .span
