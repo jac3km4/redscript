@@ -340,7 +340,11 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
                                 })
                                 && !matches!(
                                     branch.block.stmts.back(),
-                                    Some(ir::Stmt::Break(_) | ir::Stmt::Return(_, _))
+                                    Some(
+                                        ir::Stmt::Break(_)
+                                            | ir::Stmt::Continue(_)
+                                            | ir::Stmt::Return(_, _)
+                                    )
                                 )
                             {
                                 self.reporter.report(Error::FallthroughIntoPatternCase(

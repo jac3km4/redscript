@@ -146,11 +146,6 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
                     }
                     None => as_type.clone(),
                 };
-                let Pattern {
-                    mut conditions,
-                    prologue,
-                } = self.lower_pattern(pattern, projection, &binding_t, env, declaration_span)?;
-
                 let projected = self.lower_projection(projection, env, *type_span)?;
                 let type_check = self
                     .runtime_type_check_builder()
@@ -160,12 +155,12 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
                     .env(env)
                     .span(*pattern_span)
                     .build()?;
-                conditions.push(ir::Expr::call(type_check, *type_span));
 
-                Ok(Pattern {
-                    conditions,
-                    prologue,
-                })
+                let inner =
+                    self.lower_pattern(pattern, projection, &binding_t, env, declaration_span)?;
+                let mut result = Pattern::from_conditions([ir::Expr::call(type_check, *type_span)]);
+                result.extend([inner]);
+                Ok(result)
             }
             ast::Pattern::Aggregate((name, span), fields) => {
                 let Some(TypeRef::Id(type_id)) = env.types().get(name) else {
@@ -230,10 +225,6 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
             }
             ast::Pattern::Nullable(pattern) => {
                 let (pattern, span) = &**pattern;
-                let Pattern {
-                    mut conditions,
-                    prologue,
-                } = self.lower_pattern(pattern, projection, projection_t, env, declaration_span)?;
                 let projected = self.lower_projection(projection, env, *span)?;
                 let (call, _) = self
                     .free_function_call_builder()
@@ -242,12 +233,12 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
                     .env(env)
                     .span(*span)
                     .build()?;
-                conditions.push(ir::Expr::call(call, *span));
 
-                Ok(Pattern {
-                    conditions,
-                    prologue,
-                })
+                let inner =
+                    self.lower_pattern(pattern, projection, projection_t, env, declaration_span)?;
+                let mut result = Pattern::from_conditions([ir::Expr::call(call, *span)]);
+                result.extend([inner]);
+                Ok(result)
             }
             ast::Pattern::Array(array_spread, patterns) => {
                 let (patterns, patterns_span) = patterns;
@@ -363,7 +354,7 @@ impl<'scope, 'ctx> Lower<'scope, 'ctx> {
         if matches!(case.condition, ast::Condition::Pattern(_))
             && !matches!(
                 block.stmts.back(),
-                Some(ir::Stmt::Break(_) | ir::Stmt::Return(_, _))
+                Some(ir::Stmt::Break(_) | ir::Stmt::Continue(_) | ir::Stmt::Return(_, _))
             )
         {
             self.reporter

@@ -36,6 +36,137 @@ fn safe_switch_fallthrough_remains_valid() {
 }
 
 #[test]
+fn continue_terminates_pattern_cases_in_loops() {
+    let cases = [
+        "case 0: continue; case let bound: continue;",
+        "case let bound: continue; case 0: continue;",
+        "default: continue; case let bound: continue;",
+    ];
+    for cases in cases {
+        let sources = SourceMap::new();
+        sources.push_back(
+            "switch.reds",
+            format!(
+                "func Test(value: Int32) {{\n\
+                   while true {{\n\
+                     switch value {{ {cases} }}\n\
+                   }}\n\
+                 }}\n\
+                 native func OperatorEqual(lhs: Int32, rhs: Int32) -> Bool;"
+            ),
+        );
+        sources.populate_boot_lib();
+        let interner = TypeInterner::default();
+        let mut reporter = DiagnosticReporter::default();
+        infer_from_sources(
+            &sources,
+            Symbols::with_default_types(),
+            &mut reporter,
+            &interner,
+        );
+        assert!(reporter.reported().is_empty(), "{cases}: {reporter:?}");
+    }
+}
+
+fn condition_leaves<'a, 'ctx>(
+    expr: &'a redscript_compiler_frontend::ir::Expr<'ctx>,
+    symbols: &Symbols<'ctx>,
+) -> Vec<(
+    redscript_community_ast::Span,
+    Option<redscript_compiler_frontend::ir::Intrinsic>,
+    bool,
+)> {
+    use redscript_compiler_frontend::ir;
+
+    let mut leaves = Vec::new();
+    let mut stack = vec![expr];
+    while let Some(expr) = stack.pop() {
+        let ir::Expr::Call { call, span } = expr else {
+            continue;
+        };
+        if let ir::Call::FreeFunction { function, args, .. } = &**call
+            && symbols
+                .free_functions()
+                .any(|entry| entry.key() == function && entry.name().to_string() == "OperatorLogicAnd")
+        {
+            stack.extend(args.iter().rev());
+            continue;
+        }
+        match &**call {
+            ir::Call::FreeFunction { function, .. } => {
+                leaves.push((*span, symbols[*function].intrinsic(), false));
+            }
+            _ => leaves.push((*span, None, true)),
+        }
+    }
+    leaves
+}
+
+#[test]
+fn pattern_suffixes_short_circuit_outer_conditions_first() {
+    let source = "class Node {
+        public let value: Int32;
+        public func IsA(name: CName) -> Bool { return true; }
+      }
+      func AsNarrow(value: ref<Node>) -> Bool {
+        switch value {
+          case let Node { value } as Node:
+            return value > 0;
+          default:
+            return false;
+        }
+      }
+      func NullableNarrow(value: ref<Node>) -> Bool {
+        switch value {
+          case let Node { value }?:
+            return value > 0;
+          default:
+            return false;
+        }
+      }
+      native func OperatorLogicAnd(lhs: Bool, rhs: Bool) -> Bool;
+      native func OperatorGreater(lhs: Int32, rhs: Int32) -> Bool;";
+    let as_type_start = (source.find("as Node").unwrap() + 3) as u32;
+    let mut checked = false;
+    crate::common::analyze("patterns.reds", source, |_, unit, symbols, reporter| {
+        assert!(reporter.reported().is_empty(), "{:?}", reporter.reported());
+
+        let as_fn = symbols
+            .free_functions()
+            .find(|entry| entry.name().to_string() == "AsNarrow")
+            .unwrap();
+        let redscript_compiler_frontend::ir::Stmt::Switch { branches, .. } =
+            &unit.functions[as_fn.key()].block.stmts[0]
+        else {
+            panic!("expected switch");
+        };
+        let leaves = condition_leaves(&branches[0].matcher, symbols);
+        assert_eq!(leaves.len(), 2, "{leaves:?}");
+        assert_eq!(leaves[0].0.start, as_type_start);
+        assert!(leaves[1].0.start < as_type_start);
+
+        let nullable_fn = symbols
+            .free_functions()
+            .find(|entry| entry.name().to_string() == "NullableNarrow")
+            .unwrap();
+        let redscript_compiler_frontend::ir::Stmt::Switch { branches, .. } =
+            &unit.functions[nullable_fn.key()].block.stmts[0]
+        else {
+            panic!("expected switch");
+        };
+        let leaves = condition_leaves(&branches[0].matcher, symbols);
+        assert_eq!(leaves.len(), 2, "{leaves:?}");
+        assert_eq!(
+            leaves[0].1,
+            Some(redscript_compiler_frontend::ir::Intrinsic::IsDefined)
+        );
+        assert!(leaves[1].2, "expected inner runtime IsA check: {leaves:?}");
+        checked = true;
+    });
+    assert!(checked);
+}
+
+#[test]
 fn derived_destructuring_requires_predecessor_termination() {
     for terminator in ["", "break;", "return;"] {
         let sources = SourceMap::new();

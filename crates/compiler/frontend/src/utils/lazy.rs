@@ -128,7 +128,7 @@ impl<A> Slot<A> {
 impl<A: Clone> Slot<A> {
     #[inline]
     fn ready(&self) -> Option<A> {
-        self.0.borrow().clone()
+        self.0.try_borrow().ok()?.clone()
     }
 
     /// Holds the cell across evaluation, so re-entrant evaluation on the same
@@ -268,6 +268,36 @@ impl<A> Drop for ResetGuard<'_, A> {
 
 #[derive(Debug)]
 pub struct CycleError;
+
+#[cfg(all(test, not(feature = "sync")))]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use super::*;
+
+    type BoxedLazy = Rc<RefCell<Option<Rc<Lazy<u32, Box<dyn Fn(()) -> u32>>>>>>;
+
+    #[test]
+    fn try_get_during_evaluation_returns_none() {
+        let holder: BoxedLazy = Rc::new(RefCell::new(None));
+        let saw_none = Rc::new(RefCell::new(false));
+
+        let lazy: Rc<Lazy<u32, Box<dyn Fn(()) -> u32>>> = Rc::new(Lazy::new(Box::new({
+            let holder = Rc::clone(&holder);
+            let saw_none = Rc::clone(&saw_none);
+            move |_: ()| {
+                let inner = holder.borrow().as_ref().unwrap().clone();
+                *saw_none.borrow_mut() = inner.try_get().is_none();
+                1
+            }
+        })));
+        *holder.borrow_mut() = Some(Rc::clone(&lazy));
+
+        assert_eq!(lazy.get(()).unwrap(), 1);
+        assert!(*saw_none.borrow());
+    }
+}
 
 #[cfg(all(test, feature = "sync"))]
 mod sync_tests {
