@@ -37,9 +37,7 @@ pub fn migrate_if_needed<'ctx>(
         return Ok(false);
     }
 
-    for (file_id, mut edits) in edits_by_file {
-        edits.sort_by_key(|edit| edit.start);
-
+    for (file_id, edits) in edits_by_file {
         let Some(file) = sources.get(file_id) else {
             log::warn!("skipping migration for missing source file {file_id:?}");
             continue;
