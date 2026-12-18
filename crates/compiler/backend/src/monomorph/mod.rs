@@ -576,7 +576,7 @@ impl<'ctx> Monomorphizer<'ctx> {
             .sources
             .get(span.file)
             .expect("source file should exist");
-        file.line_and_offset(span.start).0 as u16 + 1 // lines are 1-indexed
+        u16::try_from(file.line_and_offset(span.start).0.saturating_add(1)).unwrap_or(u16::MAX) // lines are 1-indexed
     }
 
     fn process_added_fields(
@@ -1095,4 +1095,34 @@ pub fn should_method_monomorphize(m: &Method<'_>, this: &MonoType<'_>) -> bool {
     (!m.flags().is_static() || this.args().is_empty())
         && m.type_().type_params().is_empty()
         && !m.flags().is_static_forwarder()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_line_clamps_to_u16() {
+        let sources = SourceMap::new();
+        let source = "x\n".repeat(70_000);
+        let file = sources.push_back("big.reds", &source);
+        let monomorphizer = Monomorphizer::new(
+            &sources,
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+        );
+
+        assert_eq!(monomorphizer.source_line(Span::new(0, 1, file)), 1);
+        assert_eq!(
+            monomorphizer.source_line(Span::new(
+                source.len() as u32 - 2,
+                source.len() as u32 - 1,
+                file
+            )),
+            u16::MAX
+        );
+    }
 }

@@ -483,24 +483,24 @@ impl<L> Instr<L> {
             Instr::Param(idx) => Instr::Param(idx),
             Instr::ObjectField(idx) => Instr::ObjectField(idx),
             Instr::ExternalVar => Instr::ExternalVar,
-            Instr::Switch(instr) => Instr::Switch(Switch::new_with_offset(
+            Instr::Switch(instr) => Instr::Switch(Switch::try_new_with_offset(
                 instr.expr_type,
                 f(instr.first_case)?,
-            )),
-            Instr::SwitchLabel(instr) => Instr::SwitchLabel(SwitchLabel::new_with_offset(
+            )?),
+            Instr::SwitchLabel(instr) => Instr::SwitchLabel(SwitchLabel::try_new_with_offset(
                 f(instr.next_case)?,
                 f(instr.body)?,
-            )),
+            )?),
             Instr::SwitchDefault => Instr::SwitchDefault,
-            Instr::Jump(label) => Instr::Jump(Jump::new_with_offset(f(label.target)?)),
+            Instr::Jump(label) => Instr::Jump(Jump::try_new_with_offset(f(label.target)?)?),
             Instr::JumpIfFalse(label) => {
-                Instr::JumpIfFalse(Jump::new_with_offset(f(label.target)?))
+                Instr::JumpIfFalse(Jump::try_new_with_offset(f(label.target)?)?)
             }
-            Instr::Skip(label) => Instr::Skip(Jump::new_with_offset(f(label.target)?)),
-            Instr::Conditional(instr) => Instr::Conditional(Conditional::new_with_offset(
+            Instr::Skip(label) => Instr::Skip(Jump::try_new_with_offset(f(label.target)?)?),
+            Instr::Conditional(instr) => Instr::Conditional(Conditional::try_new_with_offset(
                 f(instr.false_label)?,
                 f(instr.exit)?,
-            )),
+            )?),
             Instr::Construct { arg_count, class } => Instr::Construct { arg_count, class },
             Instr::InvokeStatic {
                 exit,
@@ -508,7 +508,7 @@ impl<L> Instr<L> {
                 function,
                 flags,
             } => Instr::InvokeStatic {
-                exit: Jump::new_with_offset(f(exit.target)?),
+                exit: Jump::try_new_with_offset(f(exit.target)?)?,
                 line,
                 function,
                 flags,
@@ -519,7 +519,7 @@ impl<L> Instr<L> {
                 function,
                 flags,
             } => Instr::InvokeVirtual {
-                exit: Jump::new_with_offset(f(exit.target)?),
+                exit: Jump::try_new_with_offset(f(exit.target)?)?,
                 line,
                 function,
                 flags,
@@ -527,7 +527,7 @@ impl<L> Instr<L> {
             Instr::ParamEnd => Instr::ParamEnd,
             Instr::Return => Instr::Return,
             Instr::StructField(idx) => Instr::StructField(idx),
-            Instr::Context(label) => Instr::Context(Jump::new_with_offset(f(label.target)?)),
+            Instr::Context(label) => Instr::Context(Jump::try_new_with_offset(f(label.target)?)?),
             Instr::Equals(idx) => Instr::Equals(idx),
             Instr::RefStringEqualsString(idx) => Instr::RefStringEqualsString(idx),
             Instr::StringEqualsRefString(idx) => Instr::StringEqualsRefString(idx),
@@ -767,9 +767,23 @@ impl Jump<Offset> {
     }
 
     #[inline]
+    /// Creates a new instance with a given offset, returning `None` on overflow.
+    pub fn try_new_with_offset(target: Offset) -> Option<Self> {
+        Some(Jump {
+            target: target.checked_sub(3)?,
+        })
+    }
+
+    #[inline]
     /// Gets the `target` of this definition.
     pub fn target(&self) -> Offset {
         self.target + 3
+    }
+
+    #[inline]
+    /// Gets the `target` of this definition, returning `None` on overflow.
+    pub fn checked_target(&self) -> Option<Offset> {
+        self.target.checked_add(3)
     }
 }
 
@@ -799,15 +813,36 @@ impl Conditional<Offset> {
     }
 
     #[inline]
+    /// Creates a new instance with given offsets, returning `None` on overflow.
+    pub fn try_new_with_offset(false_label: Offset, exit: Offset) -> Option<Self> {
+        Some(Conditional {
+            false_label: false_label.checked_sub(3)?,
+            exit: exit.checked_sub(5)?,
+        })
+    }
+
+    #[inline]
     /// Gets the `false_label` of this definition.
     pub fn false_label(&self) -> Offset {
         self.false_label + 3
     }
 
     #[inline]
+    /// Gets the `false_label` of this definition, returning `None` on overflow.
+    pub fn checked_false_label(&self) -> Option<Offset> {
+        self.false_label.checked_add(3)
+    }
+
+    #[inline]
     /// Gets the `exit` of this definition.
     pub fn exit(&self) -> Offset {
         self.exit + 5
+    }
+
+    #[inline]
+    /// Gets the `exit` of this definition, returning `None` on overflow.
+    pub fn checked_exit(&self) -> Option<Offset> {
+        self.exit.checked_add(5)
     }
 }
 
@@ -840,9 +875,24 @@ impl Switch<Offset> {
     }
 
     #[inline]
+    /// Creates a new instance with a given offset, returning `None` on overflow.
+    pub fn try_new_with_offset(expr_type: TypeIndex, first_case: Offset) -> Option<Self> {
+        Some(Switch {
+            expr_type,
+            first_case: first_case.checked_sub(11)?,
+        })
+    }
+
+    #[inline]
     /// Gets the `first_case` of this definition.
     pub fn first_case(&self) -> Offset {
         self.first_case + 11
+    }
+
+    #[inline]
+    /// Gets the `first_case` of this definition, returning `None` on overflow.
+    pub fn checked_first_case(&self) -> Option<Offset> {
+        self.first_case.checked_add(11)
     }
 }
 
@@ -872,15 +922,36 @@ impl SwitchLabel<Offset> {
     }
 
     #[inline]
+    /// Creates a new instance with given offsets, returning `None` on overflow.
+    pub fn try_new_with_offset(next_case: Offset, body: Offset) -> Option<Self> {
+        Some(SwitchLabel {
+            next_case: next_case.checked_sub(3)?,
+            body: body.checked_sub(5)?,
+        })
+    }
+
+    #[inline]
     /// Gets the `next_case` of this definition.
     pub fn next_case(&self) -> Offset {
         self.next_case + 3
     }
 
     #[inline]
+    /// Gets the `next_case` of this definition, returning `None` on overflow.
+    pub fn checked_next_case(&self) -> Option<Offset> {
+        self.next_case.checked_add(3)
+    }
+
+    #[inline]
     /// Gets the offset of this switch case's body.
     pub fn body(&self) -> Offset {
         self.body + 5
+    }
+
+    #[inline]
+    /// Gets the offset of this switch case's body, returning `None` on overflow.
+    pub fn checked_body(&self) -> Option<Offset> {
+        self.body.checked_add(5)
     }
 }
 
@@ -950,14 +1021,24 @@ impl From<i16> for Offset {
     }
 }
 
+impl Offset {
+    #[inline]
+    pub fn checked_add(self, rhs: i16) -> Option<Self> {
+        self.value.checked_add(rhs).map(Offset::from)
+    }
+
+    #[inline]
+    pub fn checked_sub(self, rhs: i16) -> Option<Self> {
+        self.value.checked_sub(rhs).map(Offset::from)
+    }
+}
+
 impl Add<i16> for Offset {
     type Output = Self;
 
     #[inline]
     fn add(self, rhs: i16) -> Self::Output {
-        Offset {
-            value: self.value + rhs,
-        }
+        Offset::from(self.value.wrapping_add(rhs))
     }
 }
 
@@ -966,9 +1047,7 @@ impl Sub<i16> for Offset {
 
     #[inline]
     fn sub(self, rhs: i16) -> Self::Output {
-        Offset {
-            value: self.value - rhs,
-        }
+        Offset::from(self.value.wrapping_sub(rhs))
     }
 }
 
@@ -986,18 +1065,110 @@ impl InvokeFlags {
     #[inline]
     /// Sets whether the nth argument is an rvalue reference.
     pub fn set_is_rvalue_ref(&mut self, nth: u8) {
-        self.0 |= 1 << nth;
+        if nth < 16 {
+            self.0 |= 1u16 << nth;
+        }
     }
 
     #[inline]
     /// Checks if the nth argument is an rvalue reference.
     pub fn is_rvalue_ref(&self, nth: u8) -> bool {
-        self.0 & (1 << nth) != 0
+        nth < 16 && self.0 & (1u16 << nth) != 0
     }
 }
 
 impl fmt::Display for InvokeFlags {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:016b}", self.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn jump_header_offsets_are_checked() {
+        assert!(Jump::try_new_with_offset(Offset::from(-32765)).is_some());
+        assert!(Jump::try_new_with_offset(Offset::from(-32766)).is_none());
+        assert!(
+            Conditional::try_new_with_offset(Offset::from(-32765), Offset::from(-32763)).is_some()
+        );
+        assert!(
+            Conditional::try_new_with_offset(Offset::from(-32766), Offset::from(-32763)).is_none()
+        );
+        assert!(Switch::try_new_with_offset(TypeIndex::UNDEFINED, Offset::from(-32757)).is_some());
+        assert!(Switch::try_new_with_offset(TypeIndex::UNDEFINED, Offset::from(-32758)).is_none());
+        assert!(
+            SwitchLabel::try_new_with_offset(Offset::from(-32765), Offset::from(-32763)).is_some()
+        );
+        assert!(
+            SwitchLabel::try_new_with_offset(Offset::from(-32765), Offset::from(-32764)).is_none()
+        );
+    }
+
+    #[test]
+    fn header_accessors_reject_overflowing_offsets() {
+        assert_eq!(
+            Jump::new(Offset::from(i16::MAX - 3)).checked_target(),
+            Some(Offset::from(i16::MAX))
+        );
+        assert_eq!(Jump::new(Offset::from(i16::MAX - 2)).checked_target(), None);
+        assert_eq!(
+            Conditional::new(Offset::from(i16::MAX - 3), Offset::from(i16::MAX - 5))
+                .checked_false_label(),
+            Some(Offset::from(i16::MAX))
+        );
+        assert_eq!(
+            Conditional::new(Offset::from(0), Offset::from(i16::MAX - 5)).checked_exit(),
+            Some(Offset::from(i16::MAX))
+        );
+        assert_eq!(
+            Conditional::new(Offset::from(i16::MAX - 2), Offset::from(0)).checked_false_label(),
+            None
+        );
+        assert_eq!(
+            Switch::new(TypeIndex::UNDEFINED, Offset::from(i16::MAX - 11)).checked_first_case(),
+            Some(Offset::from(i16::MAX))
+        );
+        assert_eq!(
+            Switch::new(TypeIndex::UNDEFINED, Offset::from(i16::MAX - 10)).checked_first_case(),
+            None
+        );
+        assert_eq!(
+            SwitchLabel::new(Offset::from(i16::MAX - 3), Offset::from(i16::MAX - 5))
+                .checked_next_case(),
+            Some(Offset::from(i16::MAX))
+        );
+        assert_eq!(
+            SwitchLabel::new(Offset::from(0), Offset::from(i16::MAX - 4)).checked_body(),
+            None
+        );
+    }
+
+    #[test]
+    fn map_labels_rejects_underflowing_jump_headers() {
+        let instr = Instr::<u16>::Jump(Jump::new(0));
+        assert!(instr.map_labels(|_| Some(Offset::from(-32766))).is_none());
+
+        let instr = Instr::<u16>::Jump(Jump::new(0));
+        let mapped = instr.map_labels(|_| Some(Offset::from(-32765))).unwrap();
+        let Instr::Jump(jump) = mapped else {
+            panic!("expected jump");
+        };
+        assert_eq!(jump.target(), Offset::from(-32765));
+    }
+
+    #[test]
+    fn invoke_flags_ignore_out_of_range_arguments() {
+        let mut flags = InvokeFlags::default();
+        flags.set_is_rvalue_ref(0);
+        flags.set_is_rvalue_ref(15);
+        flags.set_is_rvalue_ref(16);
+        flags.set_is_rvalue_ref(255);
+        assert!(flags.is_rvalue_ref(0));
+        assert!(flags.is_rvalue_ref(15));
+        assert!(!flags.is_rvalue_ref(16));
+        assert!(!flags.is_rvalue_ref(255));
     }
 }

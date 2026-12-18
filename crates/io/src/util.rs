@@ -20,6 +20,9 @@ where
             .read_iter(offset, ctx)
             .take(len as _)
             .collect::<Result<Vec<_>, _>>()?;
+        if result.len() != len as usize {
+            return Err(byte::Error::Incomplete);
+        }
         Ok((result, *offset))
     }
 }
@@ -31,7 +34,10 @@ where
 {
     fn try_write(&self, bytes: &mut [u8], Prefixed(ctx): Prefixed<Ctx>) -> byte::Result<usize> {
         let offset = &mut 0;
-        bytes.write(offset, &(self.len() as u32), ctx)?;
+        let len = u32::try_from(self.len()).map_err(|_| byte::Error::BadInput {
+            err: "vector length exceeds u32",
+        })?;
+        bytes.write(offset, &len, ctx)?;
         for item in self {
             bytes.write(offset, item, ctx)?;
         }
@@ -218,5 +224,23 @@ mod tests {
             assert!(string.try_write(&mut bytes, Prefixed(byte::LE)).is_err());
             assert!(bytes.iter().all(|&byte| byte == 0xAB));
         }
+    }
+
+    #[test]
+    fn prefixed_vectors_reject_truncated_input() {
+        let values = vec![1u32, 2, 3];
+        let mut bytes = vec![0; values.measure(Prefixed(byte::LE))];
+        let size = values.try_write(&mut bytes, Prefixed(byte::LE)).unwrap();
+        assert_eq!(size, bytes.len());
+
+        let (decoded, consumed) = Vec::<u32>::try_read(&bytes, Prefixed(byte::LE)).unwrap();
+        assert_eq!(decoded, values);
+        assert_eq!(consumed, size);
+
+        let truncated = &bytes[..bytes.len() - 1];
+        assert!(matches!(
+            Vec::<u32>::try_read(truncated, Prefixed(byte::LE)),
+            Err(byte::Error::Incomplete)
+        ));
     }
 }

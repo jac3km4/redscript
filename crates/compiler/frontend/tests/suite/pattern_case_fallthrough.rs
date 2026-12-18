@@ -85,9 +85,9 @@ fn condition_leaves<'a, 'ctx>(
             continue;
         };
         if let ir::Call::FreeFunction { function, args, .. } = &**call
-            && symbols
-                .free_functions()
-                .any(|entry| entry.key() == function && entry.name().to_string() == "OperatorLogicAnd")
+            && symbols.free_functions().any(|entry| {
+                entry.key() == function && entry.name().to_string() == "OperatorLogicAnd"
+            })
         {
             stack.extend(args.iter().rev());
             continue;

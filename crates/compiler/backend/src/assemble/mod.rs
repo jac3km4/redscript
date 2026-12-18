@@ -144,17 +144,12 @@ impl<'scope, 'ctx> Assembler<'scope, 'ctx> {
     }
 
     pub(super) fn new_label(&mut self) -> Label {
-        let idx = self
-            .labels
-            .insert(u32::MAX)
-            .try_into()
-            .expect("label count should not exceed u16::MAX");
-        Label(idx)
+        Label(self.labels.insert(u32::MAX))
     }
 
     #[inline]
     pub(super) fn mark_label(&mut self, label: Label) {
-        self.labels[usize::from(label)] = self.virtual_offset;
+        self.labels[label.0] = self.virtual_offset;
     }
 
     fn into_code(self) -> Result<Vec<Instr>, AssembleError<'ctx>> {
@@ -164,7 +159,7 @@ impl<'scope, 'ctx> Assembler<'scope, 'ctx> {
             .map(|instr| {
                 let instr = instr
                     .map_labels(|label| {
-                        let loc: i64 = self.labels[usize::from(label)].into();
+                        let loc: i64 = self.labels[label.0].into();
                         Some(Offset::from(i16::try_from(loc - virtual_offset).ok()?))
                     })
                     .ok_or(AssembleError::LabelTooDistant)?;
@@ -286,13 +281,7 @@ impl AssembleError<'_> {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Label(u16);
-
-impl From<Label> for usize {
-    fn from(label: Label) -> usize {
-        usize::from(label.0)
-    }
-}
+pub(super) struct Label(usize);
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct BlockSpan {
