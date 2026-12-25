@@ -1,8 +1,8 @@
 use redscript_community_ast::SourceMap;
 use redscript_compiler_api::SourceMapExt;
 use redscript_compiler_frontend::{
-    DiagnosticReporter, Evaluator, SemanticPolicy, Shared, Symbols, TypeInterner, parse_files,
-    process_sources_with_policy,
+    DiagnosticLevel, DiagnosticReporter, Evaluator, SemanticPolicy, Shared, Symbols, TypeInterner,
+    parse_files, process_sources_with_policy,
 };
 
 #[test]
@@ -98,6 +98,88 @@ fn community_rejects_widening_and_unsupported_return_representations() {
                 .any(|d| d.code() == "OVERRIDE_RETURN_TYPE_MISMATCH"),
             "{base} -> {child}: {:?}",
             reporter.reported()
+        );
+    }
+}
+
+#[test]
+fn script_ref_override_return_const_mismatches_are_only_runtime_errors() {
+    let levels = |base_ret: &str, child_ret: &str| {
+        let sources = SourceMap::new();
+        sources.populate_boot_lib();
+        sources.push_back(
+            "script_ref_override.reds",
+            format!(
+                "
+                class Value {{}}
+                class Sub extends Value {{}}
+                native struct BaseInner {{ public native let a: Int32; }}
+                native struct SubInner extends BaseInner {{ public native let b: Int32; }}
+                native struct UnrelatedInner {{ public native let c: Int32; }}
+                native class BaseNode {{
+                    public native func GetInnerNode(index: Int32) -> {base_ret}
+                }}
+                native class SubNode extends BaseNode {{
+                    public native func GetInnerNode(index: Int32) -> {child_ret}
+                }}
+                "
+            ),
+        );
+        let interner = TypeInterner::default();
+        let mut reporter = DiagnosticReporter::default();
+        let modules = parse_files(&sources, &mut reporter);
+        let evaluator = Evaluator::from_modules(&modules);
+        process_sources_with_policy(
+            modules,
+            Symbols::with_default_types(),
+            evaluator,
+            &mut reporter,
+            &interner,
+            &[],
+        );
+        let mismatches = reporter
+            .reported()
+            .iter()
+            .filter(|d| d.code() == "OVERRIDE_RETURN_TYPE_MISMATCH")
+            .map(|d| (d.level(), d.is_error()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            mismatches.len(),
+            1,
+            "{base_ret} -> {child_ret}: {mismatches:?}"
+        );
+        mismatches[0]
+    };
+
+    for (base_ret, child_ret) in [
+        ("script_ref<BaseInner>", "script_ref<SubInner>"),
+        ("const script_ref<BaseInner>", "script_ref<BaseInner>"),
+        ("script_ref<BaseInner>", "const script_ref<BaseInner>"),
+        ("const script_ref<BaseInner>", "script_ref<SubInner>"),
+        ("script_ref<BaseInner>", "const script_ref<SubInner>"),
+    ] {
+        assert_eq!(
+            levels(base_ret, child_ret),
+            (DiagnosticLevel::ErrorAllowedAtRuntime, true),
+            "{base_ret} -> {child_ret}"
+        );
+    }
+
+    for (base_ret, child_ret) in [
+        (
+            "const script_ref<BaseInner>",
+            "const script_ref<UnrelatedInner>",
+        ),
+        ("const script_ref<ref<Value>>", "const script_ref<ref<Sub>>"),
+        ("ref<Sub>", "ref<Value>"),
+        ("ref<Value>", "wref<Sub>"),
+        ("array<ref<Value>>", "array<ref<Sub>>"),
+        ("Int32", "Int64"),
+    ] {
+        assert_eq!(
+            levels(base_ret, child_ret),
+            (DiagnosticLevel::Error, true),
+            "{base_ret} -> {child_ret}"
         );
     }
 }

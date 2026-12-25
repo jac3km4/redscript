@@ -141,6 +141,9 @@ pub enum Diagnostic<'ctx> {
         found: Box<Type<'ctx>>,
         span: Span,
         base_span: Option<Span>,
+        /// The representation differs only in the `const` qualifier on
+        /// otherwise compatible `script_ref` returns.
+        allowed_at_runtime: bool,
     },
     #[error("method override has incompatible const qualifiers")]
     OverrideConstMismatch { span: Span, base_span: Option<Span> },
@@ -233,7 +236,11 @@ impl<'ctx> Diagnostic<'ctx> {
             | Self::InvalidAnnotationUsage(_, _)
             | Self::InvalidAnnotationType(_, _)
             | Self::IncompatibleAnnotations(_)
-            | Self::NativeMethodAnnotation(_, _) => DiagnosticLevel::ErrorAllowedAtRuntime,
+            | Self::NativeMethodAnnotation(_, _)
+            | Self::OverrideReturnTypeMismatch {
+                allowed_at_runtime: true,
+                ..
+            } => DiagnosticLevel::ErrorAllowedAtRuntime,
             Self::Custom(_, _, level, _) => *level,
             _ => DiagnosticLevel::Error,
         }

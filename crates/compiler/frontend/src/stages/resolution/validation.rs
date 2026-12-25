@@ -269,20 +269,33 @@ impl<'scope, 'ctx> NameResolution<'scope, 'ctx> {
                             && !method.func().flags().is_callback()
                         {
                             let contract = self.symbols.override_return_type(cls_id, *base.key());
+                            let contract_const = base.func().type_().is_const_return();
                             if !contract.as_ref().is_some_and(|contract| {
                                 self.symbols.compatible_override_return_with_const(
                                     method_t.return_type(),
                                     method_t.is_const_return(),
                                     contract,
-                                    base.func().type_().is_const_return(),
+                                    contract_const,
                                 )
                             }) {
+                                let allowed_at_runtime =
+                                    contract.as_ref().is_some_and(|contract| {
+                                        method_t.return_type().ref_type() == Some(RefType::Script)
+                                            && contract.ref_type() == Some(RefType::Script)
+                                            && self.symbols.compatible_override_return_with_const(
+                                                method_t.return_type(),
+                                                true,
+                                                contract,
+                                                true,
+                                            )
+                                    });
                                 self.reporter
                                     .report(Diagnostic::OverrideReturnTypeMismatch {
                                         expected: contract.map(Box::new),
                                         found: Box::new(method_t.return_type().clone()),
                                         span,
                                         base_span: base.func().span(),
+                                        allowed_at_runtime,
                                     });
                             }
                         }
