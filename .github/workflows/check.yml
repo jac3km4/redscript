@@ -27,8 +27,9 @@ jobs:
         with:
           key: test
           save-if: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+      - uses: taiki-e/install-action@nextest
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --bins --lib --tests --locked
+      - run: cargo nextest run --profile ci --workspace --bins --lib --tests --locked
 
   check:
     name: Check features and docs
@@ -93,8 +94,9 @@ jobs:
         with:
           key: features-${{ matrix.name }}
           save-if: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+      - uses: taiki-e/install-action@nextest
       - run: cargo clippy ${{ matrix.packages }} ${{ matrix.features }} --all-targets --locked -- -D warnings
-      - run: cargo test ${{ matrix.packages }} ${{ matrix.features }} --bins --lib --tests --locked
+      - run: cargo nextest run --profile ci ${{ matrix.packages }} ${{ matrix.features }} --bins --lib --tests --locked
 
   rustfmt:
     name: Check formatting
@@ -120,4 +122,5 @@ jobs:
         with:
           key: test
           save-if: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
-      - run: cargo test --workspace --bins --lib --tests --locked
+      - uses: taiki-e/install-action@nextest
+      - run: cargo nextest run --profile ci --workspace --bins --lib --tests --locked
