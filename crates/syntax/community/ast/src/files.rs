@@ -190,6 +190,64 @@ impl File {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct SourceLoc {
+    pub line: usize,
+    pub col: usize,
+}
+
+impl fmt::Display for SourceLoc {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}", self.line + 1, self.col + 1)
+    }
+}
+
+struct StableDeque<T> {
+    front: FrozenVec<Box<T>>,
+    back: FrozenVec<Box<T>>,
+}
+
+impl<T> StableDeque<T> {
+    pub fn get(&self, index: i32) -> Option<&T> {
+        if index < 0 {
+            self.front.get((-index - 1) as usize)
+        } else {
+            self.back.get(index as usize)
+        }
+    }
+
+    fn push_front(&self, value: T) -> i32 {
+        self.front.push(Box::new(value));
+        -i32::try_from(self.front.len()).expect("deque size overflows i32")
+    }
+
+    fn push_back(&self, value: T) -> i32 {
+        self.back.push(Box::new(value));
+        i32::try_from(self.back.len()).expect("deque size overflows i32") - 1
+    }
+
+    pub fn len(&self) -> usize {
+        self.front.len() + self.back.len()
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (i32, &T)> {
+        self.front
+            .iter()
+            .enumerate()
+            .map(|(i, v)| (-(i as i32) - 1, v))
+            .chain(self.back.iter().enumerate().map(|(i, v)| (i as i32, v)))
+    }
+}
+
+impl<A> Default for StableDeque<A> {
+    fn default() -> Self {
+        Self {
+            front: FrozenVec::default(),
+            back: FrozenVec::default(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -293,63 +351,5 @@ mod tests {
         assert_eq!(file.line_and_offset(3), (1, 3));
         assert_eq!(file.lookup(3).to_string(), "2:1");
         assert_eq!(file.line_contents(1), Some(""));
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct SourceLoc {
-    pub line: usize,
-    pub col: usize,
-}
-
-impl fmt::Display for SourceLoc {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}:{}", self.line + 1, self.col + 1)
-    }
-}
-
-struct StableDeque<T> {
-    front: FrozenVec<Box<T>>,
-    back: FrozenVec<Box<T>>,
-}
-
-impl<T> StableDeque<T> {
-    pub fn get(&self, index: i32) -> Option<&T> {
-        if index < 0 {
-            self.front.get((-index - 1) as usize)
-        } else {
-            self.back.get(index as usize)
-        }
-    }
-
-    fn push_front(&self, value: T) -> i32 {
-        self.front.push(Box::new(value));
-        -i32::try_from(self.front.len()).expect("deque size overflows i32")
-    }
-
-    fn push_back(&self, value: T) -> i32 {
-        self.back.push(Box::new(value));
-        i32::try_from(self.back.len()).expect("deque size overflows i32") - 1
-    }
-
-    pub fn len(&self) -> usize {
-        self.front.len() + self.back.len()
-    }
-
-    fn iter(&self) -> impl Iterator<Item = (i32, &T)> {
-        self.front
-            .iter()
-            .enumerate()
-            .map(|(i, v)| (-(i as i32) - 1, v))
-            .chain(self.back.iter().enumerate().map(|(i, v)| (i as i32, v)))
-    }
-}
-
-impl<A> Default for StableDeque<A> {
-    fn default() -> Self {
-        Self {
-            front: FrozenVec::default(),
-            back: FrozenVec::default(),
-        }
     }
 }

@@ -855,67 +855,6 @@ impl<'i, Item> iter::ExactSizeIterator for ItemIter<'_, 'i, Item> where Item: Bu
 
 impl<'i, Item> iter::FusedIterator for ItemIter<'_, 'i, Item> where Item: BundleItem<'i> {}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn bundle_bytes() -> Vec<u8> {
-        let mut bundle = ScriptBundle::default();
-        bundle.cnames_mut().add("test");
-        bundle.into_writeable().to_bytes().unwrap()
-    }
-
-    #[test]
-    fn reject_invalid_table_ranges() {
-        for (offset, count) in [(u32::MAX, 1), (104, u32::MAX), (u32::MAX, 0)] {
-            let mut bytes = bundle_bytes();
-            let mut header: Header = bytes.read_at(0, ENDIANESS).unwrap();
-            header.cnames.offset = offset;
-            header.cnames.count = count;
-            bytes.write_at(0, &header, ENDIANESS).unwrap();
-            assert!(BundleReader::new(&bytes).is_err());
-        }
-        let mut bytes = bundle_bytes();
-        let mut header: Header = bytes.read_at(0, ENDIANESS).unwrap();
-        header.string_data.offset = u32::MAX;
-        header.string_data.count = 2;
-        bytes.write_at(0, &header, ENDIANESS).unwrap();
-        assert!(BundleReader::new(&bytes).is_err());
-    }
-
-    #[test]
-    fn reject_invalid_item_indices_and_addresses() {
-        let bytes = bundle_bytes();
-        let reader = BundleReader::new(&bytes).unwrap();
-        assert_eq!(reader.cnames().get(0u32).unwrap(), "test");
-        assert!(reader.cnames().get(1u32).is_err());
-        assert!(reader.cnames().get(u32::MAX).is_err());
-        let mut items = reader.cnames();
-        items.offset = u32::MAX;
-        assert!(items.get(0u32).is_err());
-        items.count = u32::MAX;
-        assert!(items.get(u32::MAX - 1).is_err());
-    }
-
-    #[test]
-    fn reject_strings_outside_section() {
-        for relative in [5, u32::MAX] {
-            let mut bytes = bundle_bytes();
-            let header: Header = bytes.read_at(0, ENDIANESS).unwrap();
-            bytes
-                .write_at(header.cnames.offset as usize, &relative, ENDIANESS)
-                .unwrap();
-            let reader = BundleReader::new(&bytes).unwrap();
-            assert!(reader.cnames().get(0u32).is_err());
-        }
-        let mut bytes = bundle_bytes();
-        let header: Header = bytes.read_at(0, ENDIANESS).unwrap();
-        bytes[(header.string_data.offset + header.string_data.count - 1) as usize] = b'x';
-        let reader = BundleReader::new(&bytes).unwrap();
-        assert!(reader.cnames().get(0u32).is_err());
-    }
-}
-
 pub trait BundleItem<'i>: TryRead<'i, Self::Ctx> {
     type Ctx: Copy;
     type Header: TryRead<'i, LittleEndian>;
@@ -1009,5 +948,66 @@ impl std::error::Error for SaveError {
             SaveError::Mmap(err) => Some(err),
             SaveError::Encoding(err) => Some(err),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bundle_bytes() -> Vec<u8> {
+        let mut bundle = ScriptBundle::default();
+        bundle.cnames_mut().add("test");
+        bundle.into_writeable().to_bytes().unwrap()
+    }
+
+    #[test]
+    fn reject_invalid_table_ranges() {
+        for (offset, count) in [(u32::MAX, 1), (104, u32::MAX), (u32::MAX, 0)] {
+            let mut bytes = bundle_bytes();
+            let mut header: Header = bytes.read_at(0, ENDIANESS).unwrap();
+            header.cnames.offset = offset;
+            header.cnames.count = count;
+            bytes.write_at(0, &header, ENDIANESS).unwrap();
+            assert!(BundleReader::new(&bytes).is_err());
+        }
+        let mut bytes = bundle_bytes();
+        let mut header: Header = bytes.read_at(0, ENDIANESS).unwrap();
+        header.string_data.offset = u32::MAX;
+        header.string_data.count = 2;
+        bytes.write_at(0, &header, ENDIANESS).unwrap();
+        assert!(BundleReader::new(&bytes).is_err());
+    }
+
+    #[test]
+    fn reject_invalid_item_indices_and_addresses() {
+        let bytes = bundle_bytes();
+        let reader = BundleReader::new(&bytes).unwrap();
+        assert_eq!(reader.cnames().get(0u32).unwrap(), "test");
+        assert!(reader.cnames().get(1u32).is_err());
+        assert!(reader.cnames().get(u32::MAX).is_err());
+        let mut items = reader.cnames();
+        items.offset = u32::MAX;
+        assert!(items.get(0u32).is_err());
+        items.count = u32::MAX;
+        assert!(items.get(u32::MAX - 1).is_err());
+    }
+
+    #[test]
+    fn reject_strings_outside_section() {
+        for relative in [5, u32::MAX] {
+            let mut bytes = bundle_bytes();
+            let header: Header = bytes.read_at(0, ENDIANESS).unwrap();
+            bytes
+                .write_at(header.cnames.offset as usize, &relative, ENDIANESS)
+                .unwrap();
+            let reader = BundleReader::new(&bytes).unwrap();
+            assert!(reader.cnames().get(0u32).is_err());
+        }
+        let mut bytes = bundle_bytes();
+        let header: Header = bytes.read_at(0, ENDIANESS).unwrap();
+        bytes[(header.string_data.offset + header.string_data.count - 1) as usize] = b'x';
+        let reader = BundleReader::new(&bytes).unwrap();
+        assert!(reader.cnames().get(0u32).is_err());
     }
 }
