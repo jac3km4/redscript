@@ -7,8 +7,8 @@ use output::extract_refs;
 pub use output::{SccOutput, SourceRef, SourceRefType};
 use redscript_compiler_api::ast::SourceMap;
 use redscript_compiler_api::{
-    Compilation, Diagnostic, DiagnosticFilter, DiagnosticLevel, Diagnostics, FlushError, SaveError,
-    SourceMapExt, Symbols, TypeInterner,
+    Compilation, DiagnosticLevel, Diagnostics, FlushError, SaveError, SourceMapExt, Symbols,
+    TypeInterner,
 };
 use report::{CompilationFailure, ErrorReport};
 pub use settings::SccSettings;
@@ -95,10 +95,7 @@ fn compile_impl(
                 state = State::Retry;
                 Ok(true)
             } else {
-                diagnostics.dump(
-                    sources,
-                    DiagnosticFilter::Predicate(Box::new(diagnostic_filter)),
-                )?;
+                diagnostics.dump(sources, FATAL_DIAGNOSTIC_LEVEL)?;
                 Ok(false)
             }
         }) {
@@ -219,10 +216,7 @@ fn lock_and_compile(
         }
         Err(err) => anyhow::bail!("{err}"),
         Ok((syms, diagnostics)) => {
-            diagnostics.dump(
-                &sources,
-                DiagnosticFilter::Predicate(Box::new(diagnostic_filter)),
-            )?;
+            diagnostics.dump(&sources, FATAL_DIAGNOSTIC_LEVEL)?;
 
             log::info!("Successfully written '{}'", output_file.display());
             extract_refs(&syms, &interner)
@@ -371,12 +365,6 @@ fn prepare_input_cache(settings: &SccSettings, ts_file: &mut fs::File) -> anyhow
     }
 }
 
-/// `ErrorAllowedAtRuntime` diagnostics do not abort in-game compilation, but
-/// they should still reach the log instead of silently disappearing.
-fn diagnostic_filter(dia: &Diagnostic<'_>) -> bool {
-    dia.level() >= DiagnosticLevel::Warning
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::Write;
@@ -481,16 +469,5 @@ mod tests {
         assert_eq!(input, cache);
         assert_eq!(fs::read(&cache).unwrap(), b"BACKUP");
         assert!(!backup.exists());
-    }
-
-    #[test]
-    fn runtime_tolerated_diagnostics_are_still_dumped() {
-        let span =
-            redscript_compiler_api::ast::Span::new(0, 1, redscript_compiler_api::ast::FileId::BOOT);
-        assert!(diagnostic_filter(&Diagnostic::MissingReturn(span)));
-        assert!(diagnostic_filter(&Diagnostic::ImportIsPrivate(
-            "name", span
-        )));
-        assert!(!diagnostic_filter(&Diagnostic::EmptyBranch(span)));
     }
 }
