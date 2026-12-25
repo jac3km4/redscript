@@ -245,6 +245,70 @@ impl<'ctx> InferredTypeApp<'ctx> {
         lhs.merge_args(&rhs, Variance::Covariant, symbols)
     }
 
+    fn has_common_subtype(&self, other: &Self, symbols: &Symbols<'ctx>) -> bool {
+        if self.id() == other.id() {
+            return self.args_have_common(other, Variance::Contravariant, symbols);
+        }
+        let Some(id) = symbols.glb(self.id(), other.id()) else {
+            return false;
+        };
+        let (sub, sup) = if id == self.id() {
+            (self, other)
+        } else {
+            (other, self)
+        };
+        // A common subtype may specialize the subtype's covariant arguments,
+        // generalize its contravariant arguments and must preserve invariant
+        // arguments. Snapshot those possibilities without touching inference
+        // variables, project them to the common ancestor, and check that the
+        // projection is compatible with the ancestor application.
+        let args = symbols[sub.id()]
+            .params()
+            .iter()
+            .zip(sub.args())
+            .map(|(param, arg)| PolyType::possible_subtype_argument(arg, param.variance()))
+            .collect::<Shared<_>>();
+        let Some(projected) =
+            InferredTypeApp::new(sub.id(), args).instantiate_as::<AnyBaseType>(sup.id(), symbols)
+        else {
+            return false;
+        };
+        let params = symbols[sup.id()].params();
+        projected.args().len() == params.len()
+            && sup.args().len() == params.len()
+            && params
+                .iter()
+                .zip(projected.args().iter().zip(sup.args()))
+                .all(|(param, (projected, expected))| {
+                    projected.is_subtype_compatible_poly(expected, param.variance(), symbols)
+                })
+    }
+
+    fn has_common_supertype(&self, other: &Self, symbols: &Symbols<'ctx>) -> bool {
+        let Some(id) = symbols.lub(self.id(), other.id()) else {
+            return false;
+        };
+        let Some(lhs) = self.clone().instantiate_as::<AnyBaseType>(id, symbols) else {
+            return false;
+        };
+        let Some(rhs) = other.clone().instantiate_as::<AnyBaseType>(id, symbols) else {
+            return false;
+        };
+        lhs.args_have_common(&rhs, Variance::Covariant, symbols)
+    }
+
+    fn args_have_common(&self, other: &Self, outer: Variance, symbols: &Symbols<'ctx>) -> bool {
+        symbols[self.id()]
+            .params()
+            .iter()
+            .zip(self.args().iter().zip(other.args()))
+            .all(|(param, (l, r))| match outer * param.variance() {
+                Variance::Covariant => l.has_common_supertype(r, symbols),
+                Variance::Contravariant => l.has_common_subtype(r, symbols),
+                Variance::Invariant => l.is_invariant_compatible(r, symbols),
+            })
+    }
+
     // Both applications have the same ID. Covariance joins their arguments;
     // contravariance meets them, with each parameter's variance composed in.
     fn merge_args(
@@ -404,9 +468,108 @@ impl<'ctx> InferredType<'ctx> {
         other.constrain::<AnyBaseType>(self, symbols)
     }
 
-    fn is_subtype_compatible(
+    fn has_common_subtype(&self, other: &Self, symbols: &Symbols<'ctx>) -> bool {
+        if self.proves_subtype::<AnyBaseType>(other, symbols)
+            || other.proves_subtype::<AnyBaseType>(self, symbols)
+        {
+            return true;
+        }
+        match (self, other) {
+            (Self::Nothing, _) | (_, Self::Nothing) => true,
+            (Self::Data(lhs), Self::Data(rhs)) => lhs.has_common_subtype(rhs, symbols),
+            (Self::Ctx(lhs), Self::Ctx(rhs)) if lhs.name() == rhs.name() => true,
+            (Self::Ctx(ctx), typ) | (typ, Self::Ctx(ctx)) => ctx
+                .upper()
+                .is_none_or(|upper| upper.has_common_subtype(typ, symbols)),
+        }
+    }
+
+    fn has_common_supertype(&self, other: &Self, symbols: &Symbols<'ctx>) -> bool {
+        if self.proves_subtype::<AnyBaseType>(other, symbols)
+            || other.proves_subtype::<AnyBaseType>(self, symbols)
+        {
+            return true;
+        }
+        match (self, other) {
+            (Self::Nothing, _) | (_, Self::Nothing) => true,
+            (Self::Data(lhs), Self::Data(rhs)) => lhs.has_common_supertype(rhs, symbols),
+            (Self::Ctx(lhs), Self::Ctx(rhs)) if lhs.name() == rhs.name() => true,
+            (Self::Ctx(ctx), typ) | (typ, Self::Ctx(ctx)) => ctx
+                .upper()
+                .is_some_and(|upper| upper.has_common_supertype(typ, symbols)),
+        }
+    }
+
+    fn invariant_bounds_compatible(
+        lhs_lower: &Self,
+        lhs_upper: Option<&Self>,
+        rhs_lower: &Self,
+        rhs_upper: Option<&Self>,
+        symbols: &Symbols<'ctx>,
+    ) -> bool {
+        lhs_lower.has_common_supertype(rhs_lower, symbols)
+            && match (lhs_upper, rhs_upper) {
+                (Some(lhs), Some(rhs)) => lhs.has_common_subtype(rhs, symbols),
+                _ => true,
+            }
+            && rhs_upper.is_none_or(|upper| {
+                lhs_lower.is_subtype_compatible_inferred(upper, Variance::Covariant, symbols)
+            })
+            && lhs_upper.is_none_or(|upper| {
+                rhs_lower.is_subtype_compatible_inferred(upper, Variance::Covariant, symbols)
+            })
+    }
+
+    fn is_invariant_compatible(&self, other: &Self, symbols: &Symbols<'ctx>) -> bool {
+        if self == other {
+            return true;
+        }
+        match (self, other) {
+            (Self::Nothing, _) | (_, Self::Nothing) => true,
+            (Self::Data(lhs), Self::Data(rhs)) => {
+                lhs.id() == rhs.id()
+                    && lhs.args().len() == rhs.args().len()
+                    && lhs
+                        .args()
+                        .iter()
+                        .zip(rhs.args())
+                        .all(|(l, r)| l.is_invariant_compatible(r, symbols))
+            }
+            (Self::Ctx(lhs), Self::Ctx(rhs)) => {
+                let nothing = Self::Nothing;
+                Self::invariant_bounds_compatible(
+                    lhs.lower().unwrap_or(&nothing),
+                    lhs.upper(),
+                    rhs.lower().unwrap_or(&nothing),
+                    rhs.upper(),
+                    symbols,
+                )
+            }
+            (Self::Ctx(ctx), typ) | (typ, Self::Ctx(ctx)) => {
+                let nothing = Self::Nothing;
+                Self::invariant_bounds_compatible(
+                    ctx.lower().unwrap_or(&nothing),
+                    ctx.upper(),
+                    typ,
+                    Some(typ),
+                    symbols,
+                )
+            }
+        }
+    }
+
+    pub fn is_subtype_compatible(
         &self,
         other: &Type<'ctx>,
+        variance: Variance,
+        symbols: &Symbols<'ctx>,
+    ) -> bool {
+        self.is_subtype_compatible_inferred(&InferredType::from(other), variance, symbols)
+    }
+
+    fn is_subtype_compatible_inferred(
+        &self,
+        other: &Self,
         variance: Variance,
         symbols: &Symbols<'ctx>,
     ) -> bool {
@@ -425,15 +588,17 @@ impl<'ctx> InferredType<'ctx> {
         }
 
         match (self, other) {
-            (Self::Nothing, _) | (_, Type::Ctx(_)) => true,
-            (Self::Data(lhs), Type::Data(rhs)) if lhs.id() == rhs.id() => lhs
+            (Self::Nothing, _) | (_, Self::Ctx(_)) => true,
+            (Self::Data(lhs), Self::Data(rhs)) if lhs.id() == rhs.id() => lhs
                 .args()
                 .iter()
                 .zip(rhs.args())
                 .zip(symbols[rhs.id()].params())
-                .all(|((l, r), t)| l.is_subtype_compatible(r, variance * t.variance(), symbols)),
-            (Self::Data(lhs), Type::Data(rhs)) => check(lhs.id(), rhs.id(), variance, symbols),
-            (Self::Ctx(lhs), Type::Data(rhs)) => lhs
+                .all(|((l, r), t)| {
+                    l.is_subtype_compatible_poly(r, variance * t.variance(), symbols)
+                }),
+            (Self::Data(lhs), Self::Data(rhs)) => check(lhs.id(), rhs.id(), variance, symbols),
+            (Self::Ctx(lhs), Self::Data(rhs)) => lhs
                 .upper()
                 .and_then(|typ| typ.upper_bound())
                 .is_some_and(|lhs| check(lhs.id(), rhs.id(), variance, symbols)),
@@ -710,28 +875,201 @@ impl<'ctx> PolyType<'ctx> {
             .and_then(TypeApp::ref_type)
     }
 
+    fn has_common_subtype(&self, other: &Self, symbols: &Symbols<'ctx>) -> bool {
+        match (self, other) {
+            (Self::Mono(lhs), Self::Mono(rhs)) => lhs.has_common_subtype(rhs, symbols),
+            (Self::Var(lhs), Self::Var(rhs)) => {
+                lhs.repr() == rhs.repr()
+                    || match (lhs.upper(), rhs.upper()) {
+                        (Some(lhs), Some(rhs)) => lhs.has_common_subtype(&rhs, symbols),
+                        _ => true,
+                    }
+            }
+            (Self::Var(var), Self::Mono(typ)) | (Self::Mono(typ), Self::Var(var)) => var
+                .upper()
+                .is_none_or(|upper| upper.has_common_subtype(typ, symbols)),
+        }
+    }
+
+    fn has_common_supertype(&self, other: &Self, symbols: &Symbols<'ctx>) -> bool {
+        match (self, other) {
+            (Self::Mono(lhs), Self::Mono(rhs)) => lhs.has_common_supertype(rhs, symbols),
+            (Self::Var(lhs), Self::Var(rhs)) => {
+                lhs.repr() == rhs.repr() || lhs.lower().has_common_supertype(&rhs.lower(), symbols)
+            }
+            (Self::Var(var), Self::Mono(typ)) | (Self::Mono(typ), Self::Var(var)) => {
+                var.lower().has_common_supertype(typ, symbols)
+            }
+        }
+    }
+
+    fn possible_subtype_argument(arg: &Self, variance: Variance) -> Self {
+        match variance {
+            Variance::Covariant => Self::Var(Var::detached(
+                InferredType::Nothing,
+                Self::upper_snapshot(arg),
+            )),
+            Variance::Contravariant => Self::Var(Var::detached(Self::lower_snapshot(arg), None)),
+            Variance::Invariant => match arg {
+                Self::Mono(typ) => Self::Mono(typ.clone()),
+                Self::Var(var) => Self::Var(Var::detached(var.lower(), var.upper())),
+            },
+        }
+    }
+
+    fn upper_snapshot(arg: &Self) -> Option<InferredType<'ctx>> {
+        match arg {
+            Self::Mono(typ) => Some(typ.clone()),
+            Self::Var(var) => var.upper(),
+        }
+    }
+
+    fn lower_snapshot(arg: &Self) -> InferredType<'ctx> {
+        match arg {
+            Self::Mono(typ) => typ.clone(),
+            Self::Var(var) => var.lower(),
+        }
+    }
+
+    fn vars_invariant_compatible(
+        lhs: &Var<'ctx>,
+        rhs: &Var<'ctx>,
+        symbols: &Symbols<'ctx>,
+    ) -> bool {
+        if lhs.repr() == rhs.repr() {
+            return true;
+        }
+        let lhs_lower = lhs.lower();
+        let lhs_upper = lhs.upper();
+        let rhs_lower = rhs.lower();
+        let rhs_upper = rhs.upper();
+        InferredType::invariant_bounds_compatible(
+            &lhs_lower,
+            lhs_upper.as_ref(),
+            &rhs_lower,
+            rhs_upper.as_ref(),
+            symbols,
+        )
+    }
+
+    fn is_invariant_compatible(&self, other: &Self, symbols: &Symbols<'ctx>) -> bool {
+        match (self, other) {
+            (Self::Mono(lhs), Self::Mono(rhs)) => lhs.is_invariant_compatible(rhs, symbols),
+            (Self::Var(lhs), Self::Var(rhs)) => Self::vars_invariant_compatible(lhs, rhs, symbols),
+            (Self::Var(var), Self::Mono(typ)) | (Self::Mono(typ), Self::Var(var)) => {
+                let lower = var.lower();
+                let upper = var.upper();
+                InferredType::invariant_bounds_compatible(
+                    &lower,
+                    upper.as_ref(),
+                    typ,
+                    Some(typ),
+                    symbols,
+                )
+            }
+        }
+    }
+
+    fn var_compatible(
+        var: &Var<'ctx>,
+        other: &InferredType<'ctx>,
+        variance: Variance,
+        symbols: &Symbols<'ctx>,
+    ) -> bool {
+        // For L <: X <: U, eligibility asks whether X can satisfy the
+        // candidate, not whether the candidate equals both endpoints.
+        // X <: T needs L <: T and a possible upper meet; T <: X needs T <: U
+        // and a possible lower join. Equality needs both directed checks.
+        match variance {
+            Variance::Covariant => {
+                var.lower()
+                    .is_subtype_compatible_inferred(other, Variance::Covariant, symbols)
+                    && var
+                        .upper()
+                        .is_none_or(|upper| upper.has_common_subtype(other, symbols))
+            }
+            Variance::Contravariant => {
+                var.lower().has_common_supertype(other, symbols)
+                    && var.upper().is_none_or(|upper| match other {
+                        InferredType::Ctx(ctx) => ctx
+                            .upper()
+                            .is_none_or(|ctx_upper| ctx_upper.has_common_subtype(&upper, symbols)),
+                        _ => upper.is_subtype_compatible_inferred(
+                            other,
+                            Variance::Contravariant,
+                            symbols,
+                        ),
+                    })
+            }
+            Variance::Invariant => match other {
+                InferredType::Ctx(ctx) => {
+                    let lower = var.lower();
+                    let upper = var.upper();
+                    let nothing = InferredType::Nothing;
+                    InferredType::invariant_bounds_compatible(
+                        &lower,
+                        upper.as_ref(),
+                        ctx.lower().unwrap_or(&nothing),
+                        ctx.upper(),
+                        symbols,
+                    )
+                }
+                _ => {
+                    var.lower()
+                        .is_subtype_compatible_inferred(other, Variance::Covariant, symbols)
+                        && var.upper().is_none_or(|upper| {
+                            upper.is_subtype_compatible_inferred(
+                                other,
+                                Variance::Contravariant,
+                                symbols,
+                            )
+                        })
+                }
+            },
+        }
+    }
+
+    fn is_subtype_compatible_poly(
+        &self,
+        other: &Self,
+        variance: Variance,
+        symbols: &Symbols<'ctx>,
+    ) -> bool {
+        match (self, other) {
+            (Self::Mono(lhs), Self::Mono(rhs)) => {
+                lhs.is_subtype_compatible_inferred(rhs, variance, symbols)
+            }
+            (Self::Var(var), Self::Mono(rhs)) => Self::var_compatible(var, rhs, variance, symbols),
+            (Self::Mono(lhs), Self::Var(var)) => Self::var_compatible(var, lhs, !variance, symbols),
+            (Self::Var(lhs), Self::Var(rhs)) => {
+                if lhs.repr() == rhs.repr() {
+                    return true;
+                }
+                match variance {
+                    Variance::Covariant => match rhs.upper() {
+                        Some(upper) => {
+                            Self::var_compatible(lhs, &upper, Variance::Covariant, symbols)
+                        }
+                        None => lhs.lower().has_common_supertype(&rhs.lower(), symbols),
+                    },
+                    Variance::Contravariant => Self::Var(rhs.clone()).is_subtype_compatible_poly(
+                        self,
+                        Variance::Covariant,
+                        symbols,
+                    ),
+                    Variance::Invariant => Self::vars_invariant_compatible(lhs, rhs, symbols),
+                }
+            }
+        }
+    }
+
     pub fn is_subtype_compatible(
         &self,
         other: &Type<'ctx>,
         variance: Variance,
         symbols: &Symbols<'ctx>,
     ) -> bool {
-        match self {
-            Self::Mono(typ) => typ.is_subtype_compatible(other, variance, symbols),
-            Self::Var(var) => {
-                // For L <: X <: U, eligibility asks whether X can satisfy the
-                // candidate, not whether the candidate equals both endpoints.
-                // X <: T needs L <: T; T <: X needs T <: U. Equality needs both.
-                (variance == Variance::Contravariant
-                    || var
-                        .lower()
-                        .is_subtype_compatible(other, Variance::Covariant, symbols))
-                    && (variance == Variance::Covariant
-                        || var.upper().is_none_or(|upper| {
-                            upper.is_subtype_compatible(other, Variance::Contravariant, symbols)
-                        }))
-            }
-        }
+        self.is_subtype_compatible_poly(&InferredType::from(other).into_poly(), variance, symbols)
     }
 
     #[inline]

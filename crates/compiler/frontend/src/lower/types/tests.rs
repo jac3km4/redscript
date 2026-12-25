@@ -3,6 +3,55 @@ use crate::symbols::{Aggregate, TypeDef, TypeSchema};
 use crate::types::TypeInterner;
 
 fn hierarchy(interner: &TypeInterner) -> Symbols<'_> {
+    hierarchy_with(interner, false)
+}
+
+fn rooted_hierarchy(interner: &TypeInterner) -> Symbols<'_> {
+    hierarchy_with(interner, true)
+}
+
+fn invariant_cell<'ctx>(arg: PolyType<'ctx>) -> PolyType<'ctx> {
+    Type::app(predef::ARRAY, [arg]).into_poly()
+}
+
+fn assert_invariant_cell_pair<'ctx>(
+    lhs: PolyType<'ctx>,
+    rhs: PolyType<'ctx>,
+    expected: bool,
+    symbols: &Symbols<'ctx>,
+) {
+    let lhs_key = match &lhs {
+        PolyType::Var(var) => Some(var.key()),
+        PolyType::Mono(_) => None,
+    };
+    let lhs_lower = match &lhs {
+        PolyType::Var(var) => Some(var.lower()),
+        PolyType::Mono(_) => None,
+    };
+    let lhs_upper = match &lhs {
+        PolyType::Var(var) => Some(var.upper()),
+        PolyType::Mono(_) => None,
+    };
+    let lhs_cell = invariant_cell(lhs.clone());
+    let rhs_cell = invariant_cell(rhs.clone());
+    assert_eq!(
+        lhs_cell.is_invariant_compatible(&rhs_cell, symbols),
+        expected,
+        "{lhs} vs {rhs}"
+    );
+    assert_eq!(
+        lhs_cell.is_subtype_compatible_poly(&rhs_cell, Variance::Covariant, symbols),
+        expected,
+        "{lhs} vs {rhs}"
+    );
+    if let PolyType::Var(var) = &lhs {
+        assert_eq!(Some(var.key()), lhs_key);
+        assert_eq!(Some(var.lower()), lhs_lower);
+        assert_eq!(Some(var.upper()), lhs_upper);
+    }
+}
+
+fn hierarchy_with(interner: &TypeInterner, rooted: bool) -> Symbols<'_> {
     let mut symbols = Symbols::with_default_types();
     for (name, base) in [
         ("Base", None),
@@ -10,7 +59,11 @@ fn hierarchy(interner: &TypeInterner) -> Symbols<'_> {
         ("Leaf", Some("Middle")),
     ] {
         let mut aggregate = Aggregate::default();
-        aggregate.set_base(base.map(|name| TypeApp::nullary(interner.intern(name))));
+        if name == "Base" && rooted {
+            aggregate.set_base(Some(TypeApp::nullary(predef::ISCRIPTABLE)));
+        } else {
+            aggregate.set_base(base.map(|name| TypeApp::nullary(interner.intern(name))));
+        }
         symbols.add_type(
             interner.intern(name),
             TypeDef::new([], TypeSchema::Aggregate(aggregate.into()), []),
@@ -120,6 +173,123 @@ fn applicability_composes_nested_variance_and_preserves_unknowns() {
             assert!(unknown.is_subtype_compatible(&base, variance, &symbols));
             assert!(unknown.is_subtype_compatible(&leaf, variance, &symbols));
         }
+    }
+}
+
+#[test]
+fn applicability_checks_partial_bounds_against_disjoint_types_without_mutating() {
+    let interner = TypeInterner::default();
+    let mut symbols = hierarchy(&interner);
+    let other_id = interner.intern("Other");
+    symbols.add_type(
+        other_id,
+        TypeDef::new([], TypeSchema::Aggregate(Aggregate::default().into()), []),
+    );
+    let base = crate::types::Type::nullary(interner.intern("Base"));
+    let leaf = crate::types::Type::nullary(interner.intern("Leaf"));
+    let other = crate::types::Type::nullary(other_id);
+
+    let covariant = PolyType::with_bounds(Type::Nothing, Some((&base).into()));
+    assert!(covariant.is_subtype_compatible(&leaf, Variance::Covariant, &symbols));
+    assert!(!covariant.is_subtype_compatible(&other, Variance::Covariant, &symbols));
+
+    let contravariant = PolyType::with_bounds((&base).into(), None);
+    assert!(contravariant.is_subtype_compatible(&leaf, Variance::Contravariant, &symbols));
+    assert!(!contravariant.is_subtype_compatible(&other, Variance::Contravariant, &symbols));
+
+    let invariant = PolyType::with_bounds(Type::Nothing, Some((&base).into()));
+    assert!(invariant.is_subtype_compatible(&base, Variance::Invariant, &symbols));
+    assert!(!invariant.is_subtype_compatible(&other, Variance::Invariant, &symbols));
+
+    for (inferred, lower, upper) in [
+        (covariant, Type::Nothing, Some(InferredType::from(&base))),
+        (contravariant, InferredType::from(&base), None),
+        (invariant, Type::Nothing, Some(InferredType::from(&base))),
+    ] {
+        let PolyType::Var(var) = inferred else {
+            unreachable!()
+        };
+        assert_eq!(var.lower(), lower);
+        assert_eq!(var.upper(), upper);
+    }
+}
+
+#[test]
+fn applicability_checks_nested_generic_bounds_without_mutating() {
+    let interner = TypeInterner::default();
+    let mut symbols = hierarchy(&interner);
+    let other_id = interner.intern("Other");
+    symbols.add_type(
+        other_id,
+        TypeDef::new([], TypeSchema::Aggregate(Aggregate::default().into()), []),
+    );
+    let base_id = interner.intern("Base");
+    let leaf_id = interner.intern("Leaf");
+    let mut generic = |name: &'static str, variance: Variance| {
+        let id = interner.intern(name);
+        symbols.add_type(
+            id,
+            TypeDef::new(
+                [Shared::new(TypeParamVar::new("T", variance, None, None))],
+                TypeSchema::Aggregate(Aggregate::default().into()),
+                [],
+            ),
+        );
+        id
+    };
+    let producer = generic("Producer", Variance::Covariant);
+    let consumer = generic("Consumer", Variance::Contravariant);
+    let cell = generic("Cell", Variance::Invariant);
+
+    let upper = Type::app(producer, [PolyType::nullary(base_id)]);
+    let inferred = PolyType::with_bounds(Type::Nothing, Some(upper));
+    let related = crate::types::Type::app(producer, [crate::types::Type::nullary(leaf_id)]);
+    let disjoint = crate::types::Type::app(producer, [crate::types::Type::nullary(other_id)]);
+    assert!(inferred.is_subtype_compatible(&related, Variance::Covariant, &symbols));
+    assert!(!inferred.is_subtype_compatible(&disjoint, Variance::Covariant, &symbols));
+
+    let upper = Type::app(cell, [PolyType::nullary(base_id)]);
+    let inferred = PolyType::with_bounds(Type::Nothing, Some(upper));
+    let equal = crate::types::Type::app(cell, [crate::types::Type::nullary(base_id)]);
+    let narrowed = crate::types::Type::app(cell, [crate::types::Type::nullary(leaf_id)]);
+    assert!(inferred.is_subtype_compatible(&equal, Variance::Covariant, &symbols));
+    assert!(!inferred.is_subtype_compatible(&narrowed, Variance::Covariant, &symbols));
+
+    let lower = Type::app(consumer, [PolyType::nullary(base_id)]);
+    let inferred = PolyType::with_bounds(lower, None);
+    let related = crate::types::Type::app(consumer, [crate::types::Type::nullary(leaf_id)]);
+    let disjoint = crate::types::Type::app(consumer, [crate::types::Type::nullary(other_id)]);
+    assert!(inferred.is_subtype_compatible(&related, Variance::Contravariant, &symbols));
+    assert!(!inferred.is_subtype_compatible(&disjoint, Variance::Contravariant, &symbols));
+
+    for (inferred, lower, upper) in [
+        (
+            PolyType::with_bounds(
+                Type::Nothing,
+                Some(Type::app(producer, [PolyType::nullary(base_id)])),
+            ),
+            Type::Nothing,
+            Some(Type::app(producer, [PolyType::nullary(base_id)])),
+        ),
+        (
+            PolyType::with_bounds(
+                Type::Nothing,
+                Some(Type::app(cell, [PolyType::nullary(base_id)])),
+            ),
+            Type::Nothing,
+            Some(Type::app(cell, [PolyType::nullary(base_id)])),
+        ),
+        (
+            PolyType::with_bounds(Type::app(consumer, [PolyType::nullary(base_id)]), None),
+            Type::app(consumer, [PolyType::nullary(base_id)]),
+            None,
+        ),
+    ] {
+        let PolyType::Var(var) = inferred else {
+            unreachable!()
+        };
+        assert_eq!(var.lower(), lower);
+        assert_eq!(var.upper(), upper);
     }
 }
 
@@ -926,6 +1096,208 @@ fn nested_edges_retain_inference_and_reject_occurs_cycles() {
             .constrain_base(&recursive, &symbols)
             .is_err()
     );
+}
+
+#[test]
+fn distinct_rigid_parameters_share_bounded_supertypes() {
+    let interner = TypeInterner::default();
+    let mut symbols = hierarchy(&interner);
+    let other_id = interner.intern("Other");
+    symbols.add_type(
+        other_id,
+        TypeDef::new([], TypeSchema::Aggregate(Aggregate::default().into()), []),
+    );
+    let base = Type::nullary(interner.intern("Base"));
+    let other = Type::nullary(other_id);
+    let bounded = |name| {
+        Type::Ctx(Shared::new(TypeParamVar::new(
+            name,
+            Variance::Invariant,
+            None,
+            Some(base.clone()),
+        )))
+    };
+    let first = bounded("A");
+    let second = bounded("B");
+    let unrelated = Type::Ctx(Shared::new(TypeParamVar::new(
+        "C",
+        Variance::Invariant,
+        None,
+        Some(other),
+    )));
+    assert!(first.has_common_supertype(&second, &symbols));
+    assert!(second.has_common_supertype(&first, &symbols));
+    assert!(!first.has_common_supertype(&unrelated, &symbols));
+    assert!(!unrelated.has_common_supertype(&first, &symbols));
+}
+
+#[test]
+fn invariant_vars_require_overlapping_bounds_without_mutating_them() {
+    let interner = TypeInterner::default();
+    let symbols = rooted_hierarchy(&interner);
+    let base = Type::nullary(interner.intern("Base"));
+    let any_ref = Type::nullary(predef::ANY_REF);
+    assert_invariant_cell_pair(
+        PolyType::with_bounds(Type::Nothing, Some(base.clone())),
+        PolyType::with_bounds(Type::Nothing, Some(base.clone())),
+        true,
+        &symbols,
+    );
+    let bound = PolyType::with_bounds(Type::Nothing, Some(base));
+    let alias = PolyType::fresh();
+    bound.constrain_invariant(&alias, &symbols).unwrap();
+    assert_ne!(bound, alias);
+    assert_invariant_cell_pair(bound, alias, true, &symbols);
+    assert_invariant_cell_pair(
+        PolyType::with_bounds(Type::nullary(predef::INT32), None),
+        PolyType::with_bounds(Type::nullary(predef::STRING), None),
+        false,
+        &symbols,
+    );
+    assert_invariant_cell_pair(
+        PolyType::with_bounds(Type::Nothing, Some(any_ref)),
+        PolyType::with_bounds(Type::nullary(predef::INT32), None),
+        false,
+        &symbols,
+    );
+}
+
+#[test]
+fn invariant_compatibility_is_symmetric_for_nothing_and_rigid_bounds() {
+    let interner = TypeInterner::default();
+    let symbols = rooted_hierarchy(&interner);
+    let nothing = invariant_cell(PolyType::Mono(Type::Nothing));
+    let int = invariant_cell(PolyType::nullary(predef::INT32));
+    assert!(nothing.is_invariant_compatible(&int, &symbols));
+    assert!(int.is_invariant_compatible(&nothing, &symbols));
+    let base = Type::nullary(interner.intern("Base"));
+    let rigid = Type::Ctx(Shared::new(TypeParamVar::new(
+        "T",
+        Variance::Invariant,
+        None,
+        Some(base.clone()),
+    )));
+    let rigid_cell = invariant_cell(PolyType::Mono(rigid));
+    let base_cell = invariant_cell(PolyType::Mono(base));
+    assert!(rigid_cell.is_invariant_compatible(&base_cell, &symbols));
+    assert!(base_cell.is_invariant_compatible(&rigid_cell, &symbols));
+}
+
+#[test]
+fn nullable_bounds_respect_rigid_upper_bounds() {
+    let interner = TypeInterner::default();
+    let symbols = rooted_hierarchy(&interner);
+    let null = PolyType::with_bounds(Type::Nothing, Some(Type::nullary(predef::ANY_REF)));
+    let int_rigid = PolyType::Mono(Type::Ctx(Shared::new(TypeParamVar::new(
+        "T",
+        Variance::Invariant,
+        None,
+        Some(Type::nullary(predef::INT32)),
+    ))));
+    let base_rigid = PolyType::Mono(Type::Ctx(Shared::new(TypeParamVar::new(
+        "U",
+        Variance::Invariant,
+        None,
+        Some(Type::nullary(interner.intern("Base"))),
+    ))));
+    for variance in [Variance::Contravariant, Variance::Invariant] {
+        assert!(
+            !null.is_subtype_compatible_poly(&int_rigid, variance, &symbols),
+            "{variance:?}"
+        );
+        assert!(
+            null.is_subtype_compatible_poly(&base_rigid, variance, &symbols),
+            "{variance:?}"
+        );
+    }
+    let fixed = PolyType::with_bounds(
+        Type::nullary(predef::ANY_REF),
+        Some(Type::nullary(predef::ANY_REF)),
+    );
+    assert!(!fixed.is_subtype_compatible_poly(&base_rigid, Variance::Invariant, &symbols));
+}
+
+#[test]
+fn generic_inheritance_projects_possible_subtype_arguments() {
+    let interner = TypeInterner::default();
+    let mut symbols = rooted_hierarchy(&interner);
+    let base_id = interner.intern("GenericBase");
+    let base_param = Shared::new(TypeParamVar::new("T", Variance::Covariant, None, None));
+    symbols.add_type(
+        base_id,
+        TypeDef::new(
+            [base_param],
+            TypeSchema::Aggregate(Aggregate::default().into()),
+            [],
+        ),
+    );
+    let middle_id = interner.intern("Middle");
+    let leaf_id = interner.intern("Leaf");
+    let sub_id = interner.intern("Sub");
+    let mut aggregate = Aggregate::default();
+    aggregate.set_base(Some(crate::types::TypeApp::new(
+        base_id,
+        [crate::types::Type::nullary(middle_id)],
+    )));
+    symbols.add_type(
+        sub_id,
+        TypeDef::new([], TypeSchema::Aggregate(aggregate.into()), []),
+    );
+    let covariant_sub_id = interner.intern("CovariantSub");
+    let covariant_param = Shared::new(TypeParamVar::new("X", Variance::Covariant, None, None));
+    let mut aggregate = Aggregate::default();
+    aggregate.set_base(Some(crate::types::TypeApp::new(
+        base_id,
+        [crate::types::Type::Ctx(covariant_param.clone())],
+    )));
+    symbols.add_type(
+        covariant_sub_id,
+        TypeDef::new(
+            [covariant_param],
+            TypeSchema::Aggregate(aggregate.into()),
+            [],
+        ),
+    );
+    let invariant_sub_id = interner.intern("InvariantSub");
+    let invariant_param = Shared::new(TypeParamVar::new("X", Variance::Invariant, None, None));
+    let mut aggregate = Aggregate::default();
+    aggregate.set_base(Some(crate::types::TypeApp::new(
+        base_id,
+        [crate::types::Type::Ctx(invariant_param.clone())],
+    )));
+    symbols.add_type(
+        invariant_sub_id,
+        TypeDef::new(
+            [invariant_param],
+            TypeSchema::Aggregate(aggregate.into()),
+            [],
+        ),
+    );
+    let base_leaf = InferredTypeApp::new(base_id, [PolyType::nullary(leaf_id)]);
+    let sub = InferredTypeApp::nullary(sub_id);
+    assert!(!sub.has_common_subtype(&base_leaf, &symbols));
+    assert!(!base_leaf.has_common_subtype(&sub, &symbols));
+
+    let covariant_middle = InferredTypeApp::new(covariant_sub_id, [PolyType::nullary(middle_id)]);
+    assert!(covariant_middle.has_common_subtype(&base_leaf, &symbols));
+    assert!(base_leaf.has_common_subtype(&covariant_middle, &symbols));
+
+    let invariant_middle = InferredTypeApp::new(invariant_sub_id, [PolyType::nullary(middle_id)]);
+    assert!(!invariant_middle.has_common_subtype(&base_leaf, &symbols));
+    assert!(!base_leaf.has_common_subtype(&invariant_middle, &symbols));
+
+    let argument = PolyType::with_bounds(Type::Nothing, Some(Type::nullary(middle_id)));
+    let PolyType::Var(var) = &argument else {
+        unreachable!()
+    };
+    let key = var.key();
+    let lower = var.lower();
+    let upper = var.upper();
+    let covariant_var = InferredTypeApp::new(covariant_sub_id, [argument.clone()]);
+    assert!(covariant_var.has_common_subtype(&base_leaf, &symbols));
+    assert_eq!(var.key(), key);
+    assert_eq!(var.lower(), lower);
+    assert_eq!(var.upper(), upper);
 }
 
 #[test]

@@ -82,6 +82,31 @@ fn unique_reference_signature_wins_in_either_order() {
 }
 
 #[test]
+fn null_argument_respects_the_upper_bound_when_ranking_overloads() {
+    analyze(
+        "class Base {} func Pick(value: Base) -> Int32 = 1; func Pick(value: Int32) -> Int32 = 2; func Run() -> Int32 { return Pick(null); }",
+        |codes, targets| {
+            assert!(codes.is_empty(), "{codes:?}");
+            assert_eq!(targets, ["free(Base)"], "{targets:?}");
+        },
+    );
+    analyze(
+        "func Run() -> Bool { return IsDefined(null); }",
+        |codes, targets| {
+            assert!(codes.is_empty(), "{codes:?}");
+            assert_eq!(targets, ["free(AnyRef)"], "{targets:?}");
+        },
+    );
+    analyze(
+        "class Base {} func Pick<T extends Int32>(out value: T) -> Int32 = 1; func Pick(value: Base) -> Int32 = 2; func Run() -> Int32 { return Pick(null); }",
+        |codes, targets| {
+            assert!(codes.is_empty(), "{codes:?}");
+            assert_eq!(targets, ["free(Base)"], "{targets:?}");
+        },
+    );
+}
+
+#[test]
 fn crossing_preferences_null_holes_and_optional_overlap_stay_ambiguous() {
     for (declarations, call) in [
         (

@@ -51,8 +51,7 @@ impl fmt::Debug for Var<'_> {
 }
 
 impl<'ctx> Var<'ctx> {
-    #[inline]
-    pub(super) fn new(lower: InferredType<'ctx>, upper: Option<InferredType<'ctx>>) -> Self {
+    fn unconstrained() -> Self {
         let component = Shared::new(SharedCell::new(VarComponent::default()));
         let node = Shared::new(SharedCell::new(VarState {
             lower: Type::Nothing,
@@ -64,8 +63,25 @@ impl<'ctx> Var<'ctx> {
             component: Shared::downgrade(&component),
         }));
         component.borrow_mut().nodes.push(node.clone());
-        let var = Self(node, Some(component));
+        Self(node, Some(component))
+    }
+
+    #[inline]
+    pub(super) fn new(lower: InferredType<'ctx>, upper: Option<InferredType<'ctx>>) -> Self {
+        let var = Self::unconstrained();
         var.store_bounds(&lower, upper.as_ref());
+        var
+    }
+
+    /// Construct a fresh variable whose bounds keep any nested variables owned
+    /// by their original components instead of merging them into this one.
+    pub(super) fn detached(lower: InferredType<'ctx>, upper: Option<InferredType<'ctx>>) -> Self {
+        let var = Self::unconstrained();
+        {
+            let mut state = var.0.borrow_mut();
+            state.lower = lower;
+            state.upper = upper;
+        }
         var
     }
 
