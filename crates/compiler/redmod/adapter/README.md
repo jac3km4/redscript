@@ -72,7 +72,7 @@ callees remain guarded against argument-prefix reordering.
 ## Tests and optional corpus survey
 
 ```sh
-cargo test -p redscript-redmod-adapter --locked
+cargo nextest run -p redscript-redmod-adapter --locked
 ```
 
 Use snapshots for full diagnostics/IR; direct assertions for query spans,

@@ -6,7 +6,7 @@ Use stable Rust for builds, tests, and Clippy. Use the pinned nightly rustfmt to
 honor the repository's formatting configuration:
 
 ```sh
-cargo test --workspace --bins --lib --tests --locked
+cargo nextest run --workspace --bins --lib --tests --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 rustup toolchain install nightly-2026-11-13 --profile minimal --component rustfmt

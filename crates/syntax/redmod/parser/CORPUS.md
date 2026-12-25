@@ -10,7 +10,7 @@ participated. This is syntax coverage, not semantic or official-compiler parity.
 From the workspace root in `sh`/Git Bash:
 
 ```sh
-REDMOD_SCRIPTS_DIR='D:/win/Cyberpunk 2077/tools/redmod/scripts' cargo test -p redscript-redmod-parser --locked --test corpus local_scripts_corpus -- --ignored --exact --nocapture
+REDMOD_SCRIPTS_DIR='D:/win/Cyberpunk 2077/tools/redmod/scripts' cargo nextest run -p redscript-redmod-parser --locked --test suite --run-ignored only --no-capture corpus::local_scripts_corpus
 ```
 
 Ordinary tests skip this check. Discovery is case-insensitive, skips symlinks and

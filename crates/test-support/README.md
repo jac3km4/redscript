@@ -36,16 +36,16 @@ REDmod compiler. Successful compilation is **not a runtime guarantee**.
 Local unit tests and linting do not require the official compiler:
 
 ```sh
-cargo test -p redscript-test-support
+cargo nextest run -p redscript-test-support
 cargo clippy -p redscript-test-support --all-targets --no-deps
 ```
 
 To rerun official probes, set `REDMOD_EXE` to the trusted compiler executable and
 `REDMOD_GAME_ROOT` to its game installation root, both absolute paths, then run
-from the workspace root (optionally insert a test-name filter before `--`):
+from the workspace root (optionally append a test-name filter):
 
 ```sh
-cargo test -p redscript-redmod-transpiler --test official -- --ignored --nocapture
+cargo nextest run -p redscript-redmod-transpiler --test official --run-ignored only --no-capture
 ```
 
 Every rerun reserves new evidence directories; inspect the printed directory and

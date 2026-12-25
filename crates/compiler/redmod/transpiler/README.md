@@ -198,8 +198,8 @@ its unsafe-prefix or const-local restrictions.
 ## Tests
 
 ```sh
-cargo test -p redscript-redmod-transpiler --locked
-cargo test -p redscript-redmod-transpiler --all-features --locked
+cargo nextest run -p redscript-redmod-transpiler --locked
+cargo nextest run -p redscript-redmod-transpiler --all-features --locked
 cargo clippy -p redscript-redmod-transpiler --all-targets --locked -- -D warnings
 ```
 
@@ -222,12 +222,12 @@ typing, and code-generation behavior, not runtime behavior:
   and `stimInvestigateData` at entry and on the loop back edge.
 - `suite` (`uint32_literals`) — exact Uint32 constants and field defaults.
 
-Reproduce individual probes with `--ignored --nocapture`:
+Reproduce individual probes with `--run-ignored only --no-capture`:
 
 ```sh
-cargo test -p redscript-redmod-transpiler --locked --test official -- --ignored --nocapture
-cargo test -p redscript-redmod-transpiler --locked --test struct_defaults -- --ignored --nocapture
-cargo test -p redscript-redmod-transpiler --locked --test suite uint32_literals -- --ignored --nocapture
+cargo nextest run -p redscript-redmod-transpiler --locked --test official --run-ignored only --no-capture
+cargo nextest run -p redscript-redmod-transpiler --locked --test struct_defaults --run-ignored only --no-capture
+cargo nextest run -p redscript-redmod-transpiler --locked --test suite --run-ignored only --no-capture uint32_literals
 ```
 
 See [future work](../../../../docs/language-future-work.md) for remaining capabilities

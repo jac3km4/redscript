@@ -124,7 +124,7 @@ The example has game-independent discovery, location/report, filtering,
 empty-module and cross-file-resolution tests:
 
 ```sh
-cargo test -p redscript-redmod-adapter --locked --example semantic_corpus
+cargo nextest run -p redscript-redmod-adapter --locked --example semantic_corpus
 cargo clippy -p redscript-redmod-adapter --locked --example semantic_corpus -- -D warnings
 ```
 
